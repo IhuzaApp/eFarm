@@ -32,6 +32,8 @@ export default function PetImage({ src, alt, emoji, sizes, priority, className }
       fill
       sizes={sizes}
       priority={priority}
+      // Our own photo route needs the browser's cookie, so the optimizer (which has none) is skipped for it.
+      unoptimized={src.startsWith("/media/")}
       onError={() => setFailed(true)}
       className={cn("object-cover", className)}
     />

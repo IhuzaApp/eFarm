@@ -8,13 +8,16 @@ import HealthRecordsView from "@/components/farm/HealthRecordsView";
 import { DeliverySettings, HealthUploadPanel } from "@/components/farm/seller/ListingManagePanels";
 import OrdersTable from "@/components/farm/seller/OrdersTable";
 import StockEditor from "@/components/farm/seller/StockEditor";
-import { OWN_FARM_ID, farmListings, farmOrders, getFarmListing } from "@/data/farm";
+import { farmListings, getFarmListing } from "@/data/farm";
 import { farmCategoryEmoji } from "@/data/farmCategories";
 import { minOrderOf, unitPriceOf } from "@/lib/farm";
 import { formatMoney } from "@/lib/utils";
+import { getSellerOrders } from "@/server/dal/orders";
+import { uid } from "@/server/ids";
+import { requireSession } from "@/server/session";
 
 export function generateStaticParams() {
-  return farmListings.filter((l) => l.farm.id === OWN_FARM_ID).map((l) => ({ id: l.id }));
+  return farmListings.map((l) => ({ id: l.id }));
 }
 
 export default function ManageFarmListingPage({ params }: { params: Promise<{ id: string }> }) {
@@ -32,14 +35,16 @@ export default function ManageFarmListingPage({ params }: { params: Promise<{ id
 
 async function ManageListing({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const session = await requireSession("seller");
   const listing = getFarmListing(id);
-  // A seller can only manage their own farm's listings. The backend must enforce this too.
-  if (!listing || listing.farm.id !== OWN_FARM_ID) notFound();
+  // A seller can only manage their own listings. The sample listing details still come from sample data,
+  // and its orders come from the database, filtered to this seller by the server.
+  if (!listing || session.sellerId !== uid("seller", listing.farm.name)) notFound();
 
-  const orders = farmOrders.filter((o) => o.listingId === listing.id);
-  const open = orders.filter((o) => o.status === "Requested").length;
-  const reservedQty = orders.filter((o) => o.status === "Reserved" || o.status === "Confirmed").reduce((n, o) => n + o.quantity, 0);
-  const rows = orders.map((order) => ({ order, listingTitle: listing.title }));
+  const rows = (await getSellerOrders(session)).filter((o) => o.listingId === uid("listing", `farm:${listing.id}`));
+  const open = rows.filter((o) => o.status === "Requested").length;
+  const reservedQty = rows.filter((o) => o.status === "Reserved" || o.status === "Confirmed").reduce((n, o) => n + o.quantity, 0);
+  const orders = rows;
 
   return (
     <div className="space-y-6">

@@ -5,7 +5,7 @@ import { BadgeCheck, Heart, MapPin, Plus, Star } from "lucide-react";
 import PetImage from "@/components/marketplace/PetImage";
 import { categoryEmoji, type Pet } from "@/data/mockPets";
 import { useFavorites } from "@/store/favorites";
-import { cn } from "@/lib/utils";
+import { cn, formatMoney } from "@/lib/utils";
 
 export default function PetCard({ pet }: { pet: Pet }) {
   const isFavorite = useFavorites((s) => s.ids.includes(pet.id));
@@ -65,7 +65,7 @@ export default function PetCard({ pet }: { pet: Pet }) {
 
         <div className="mt-auto pt-4 flex items-center justify-between">
           <span className="text-xl font-bold text-neutral-900">
-            {pet.isAdoption ? "Adopt" : `$${pet.price?.toLocaleString()}`}
+            {pet.isAdoption ? "Adopt" : formatMoney(pet.price ?? 0)}
           </span>
           <Link
             href={`/pets/${pet.id}`}

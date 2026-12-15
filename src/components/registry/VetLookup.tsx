@@ -1,31 +1,40 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
-import { getRegistryAnimal, REGISTRY_ID_PATTERN } from "@/data/registry";
+import { findAnimalAction } from "@/app/actions/registry";
 
-const examples = ["PC-DOG-0201", "PC-PIG-0304", "PC-CHK-0103"];
+const examples = ["EF-DOG-0201", "EF-PIG-0304", "EF-CHK-0103"];
 
-/** Vets find an animal or group by its registry ID. */
+const messages = {
+  format: "Enter an ID in the format EF-DOG-0201.",
+  "not-licensed": "Only a licensed veterinarian can open an animal's file.",
+} as const;
+
+/** Vets find an animal or group by its registry ID. The server checks the ID and records the lookup. */
 export default function VetLookup() {
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const id = value.trim().toUpperCase();
-    if (!REGISTRY_ID_PATTERN.test(id)) {
-      setError("Enter an ID in the format PC-DOG-0201.");
+    if (!/^EF-[A-Z]{3}-\d{4}$/.test(id)) {
+      setError(messages.format);
       return;
     }
-    if (!getRegistryAnimal(id)) {
-      setError(`No animal found with the ID ${id}. Check the ID with the owner and try again.`);
-      return;
-    }
-    setError("");
-    router.push(`/vet/animals/${id}`);
+    startTransition(async () => {
+      const result = await findAnimalAction(id);
+      if (result.ok) {
+        setError("");
+        router.push(`/vet/animals/${result.id}`);
+      } else {
+        setError(result.reason === "not-found" ? `No animal found with the ID ${id}. Check the ID with the owner and try again.` : messages[result.reason]);
+      }
+    });
   };
 
   return (
@@ -38,14 +47,14 @@ export default function VetLookup() {
             id="animal-id"
             value={value}
             onChange={(e) => { setValue(e.target.value); setError(""); }}
-            placeholder="PC-DOG-0201"
+            placeholder="EF-DOG-0201"
             autoComplete="off"
             aria-invalid={Boolean(error)}
             aria-describedby={error ? "animal-id-error" : undefined}
             className="w-full rounded-2xl border border-neutral-200 py-3 pl-11 pr-4 font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-primary-500"
           />
         </div>
-        <button type="submit" className="rounded-2xl bg-primary-600 px-6 py-3 text-sm font-semibold text-white hover:bg-primary-700">Open file</button>
+        <button type="submit" disabled={pending} className="rounded-2xl bg-primary-600 px-6 py-3 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-60">{pending ? "Opening…" : "Open file"}</button>
       </div>
       {error && <p id="animal-id-error" role="alert" className="mt-2 text-sm text-rose-600">{error}</p>}
       <p className="mt-4 text-xs text-neutral-500">

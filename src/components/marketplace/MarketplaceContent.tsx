@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/farm/StateViews";
 import PetCard from "@/components/marketplace/PetCard";
 import { animalCategories } from "@/data/categories";
 import {
-  availabilityRank, breedOf, categoryOf, itemKey, locationOf, marketItems, marketType,
+  availabilityRank, breedOf, categoryOf, itemKey, locationOf, marketType,
   parseMarketType, priceOf, ratingOf, searchTextOf, verifiedOf, type MarketItem, type MarketType,
 } from "@/lib/market";
 import { cn } from "@/lib/utils";
@@ -35,7 +35,7 @@ const comparePrice = (a: MarketItem, b: MarketItem, dir: 1 | -1): number => {
   return dir * (pa - pb);
 };
 
-export default function MarketplaceContent() {
+export default function MarketplaceContent({ items }: { items: MarketItem[] }) {
   const params = useSearchParams();
 
   const [search, setSearch] = useState(params.get("search") ?? "");
@@ -49,8 +49,8 @@ export default function MarketplaceContent() {
   const [showFilters, setShowFilters] = useState(false);
 
   const breedOptions = useMemo(
-    () => [...new Set(marketItems.filter((i) => category === "all" || categoryOf(i) === category).map(breedOf))].sort(),
-    [category],
+    () => [...new Set(items.filter((i) => category === "all" || categoryOf(i) === category).map(breedOf))].sort(),
+    [items, category],
   );
 
   const { results, typeCounts } = useMemo(() => {
@@ -58,7 +58,7 @@ export default function MarketplaceContent() {
     const loc = location.trim().toLowerCase();
     const cap = maxPrice.trim() === "" ? Infinity : Number(maxPrice);
 
-    const matchesOthers = marketItems.filter((i) => {
+    const matchesOthers = items.filter((i) => {
       if (q && !searchTextOf(i).toLowerCase().includes(q)) return false;
       if (category !== "all" && categoryOf(i) !== category) return false;
       if (breed !== "all" && breedOf(i) !== breed) return false;
@@ -87,7 +87,7 @@ export default function MarketplaceContent() {
       });
 
     return { results: sorted, typeCounts: counts };
-  }, [search, category, breed, location, maxPrice, verifiedOnly, type, sortBy]);
+  }, [items, search, category, breed, location, maxPrice, verifiedOnly, type, sortBy]);
 
   const reset = () => {
     setSearch(""); setCategory("all"); setType("all"); setBreed("all"); setLocation("");
@@ -165,7 +165,7 @@ export default function MarketplaceContent() {
             </div>
 
             <div>
-              <label htmlFor="mf-price" className="block text-sm font-semibold mb-2">Max price per animal ($)</label>
+              <label htmlFor="mf-price" className="block text-sm font-semibold mb-2">Max price per animal (RWF)</label>
               <input id="mf-price" inputMode="decimal" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Any price" aria-invalid={priceInvalid} className={field} />
               {priceInvalid && <p role="alert" className="mt-1 text-sm text-rose-600">Enter a positive number.</p>}
             </div>

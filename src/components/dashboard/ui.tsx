@@ -46,6 +46,7 @@ const statusTints: Record<string, string> = {
   "Meeting scheduled": "bg-violet-100 text-violet-700",
   Completed: "bg-neutral-100 text-neutral-700",
   Declined: "bg-rose-100 text-rose-700",
+  Cancelled: "bg-neutral-200 text-neutral-700",
   Active: "bg-primary-100 text-primary-700",
   "Pending review": "bg-amber-100 text-amber-700",
   Reserved: "bg-sky-100 text-sky-700",

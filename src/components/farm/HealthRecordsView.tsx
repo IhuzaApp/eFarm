@@ -18,7 +18,7 @@ export default function HealthRecordsView({ profile }: { profile: HealthProfile 
       {summary.hasUnverified && (
         <p className="flex items-start gap-2 rounded-2xl bg-amber-50 text-amber-800 px-4 py-3 text-sm">
           <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />
-          <span>Records are submitted by the seller. Only records marked <strong>Verified</strong> have been checked by PetConnect or a licensed vet.</span>
+          <span>Records are submitted by the seller. Only records marked <strong>Verified</strong> have been checked by eFarm or a licensed vet.</span>
         </p>
       )}
 

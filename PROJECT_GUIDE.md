@@ -1,4 +1,4 @@
-# 🐾 PetConnect: Pet Marketplace & Management Platform
+# 🐾 eFarm: Animal Marketplace & Management Platform
 
 A modern, full-featured pet marketplace and lifetime pet management platform built with Next.js, TypeScript, Tailwind CSS, and React.
 
@@ -308,8 +308,8 @@ MIT License - See LICENSE file for details
 ## 📞 Support
 
 For questions or issues:
-- 📧 Email: hello@petconnect.app
-- 🐛 GitHub Issues: [Create an issue](https://github.com/petconnect/petconnect/issues)
+- 📧 Email: the eFarm team
+- 🐛 GitHub Issues: [Create an issue](https://github.com/IhuzaApp/eFarm/issues)
 
 ---
 

@@ -16,7 +16,7 @@ export const MAX_UPCOMING_DAYS = 90;
 const DAY_MS = 86_400_000;
 
 export const deliveryLabels: Record<DeliveryMethod, { title: string; blurb: string }> = {
-  platform: { title: "PetConnect delivery", blurb: "We arrange transport with a vetted carrier." },
+  platform: { title: "eFarm delivery", blurb: "We arrange transport with a vetted carrier." },
   seller: { title: "Seller delivery", blurb: "The farm delivers to you directly." },
   pickup: { title: "Self-pickup", blurb: "Collect from the farm. Exact address shared after confirmation." },
 };

@@ -25,12 +25,10 @@ const waitingLabel = (days: number) => (days === 0 ? "New today" : `${days} day$
 const kindLabels: Record<KindFilter, string> = {
   All: "All",
   Payment: "Payments",
-  Order: "Orders",
   Animal: "Animals",
   Account: "Accounts",
   "Health record": "Records",
   Payout: "Payouts",
-  Dispute: "Disputes",
 };
 
 interface Props {

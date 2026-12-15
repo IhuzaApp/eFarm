@@ -124,7 +124,7 @@ export default function ListingForm() {
           <h2 className="mt-4 text-2xl font-extrabold tracking-tight">Listing details look good</h2>
           <p className="mt-3 flex gap-2 rounded-2xl bg-amber-50 text-amber-800 px-4 py-3 text-sm">
             <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />
-            <span><strong>Demo only.</strong> Nothing was saved or published. In production this listing would be sent for admin review before buyers can see it.</span>
+            <span><strong>Demo only.</strong> Nothing was saved or published. In production this listing would be sent for eFarm support team review before buyers can see it.</span>
           </p>
           <dl className="mt-5 grid gap-3 sm:grid-cols-2 text-sm">
             <div className="rounded-2xl bg-neutral-50 p-3"><dt className="text-neutral-500">Title</dt><dd className="font-semibold">{result.title}</dd></div>
@@ -194,7 +194,7 @@ export default function ListingForm() {
 
       <Card title={type === "individual" ? "Price" : "Pricing, quantity & availability"}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={type === "individual" ? "Price ($)" : "Price per animal ($)"} htmlFor="price" error={errors.price?.message}>
+          <Field label={type === "individual" ? "Price (RWF)" : "Price per animal (RWF)"} htmlFor="price" error={errors.price?.message}>
             <input id="price" type="number" step="0.01" min={0} inputMode="decimal" className={input} {...register("price", { valueAsNumber: true })} />
           </Field>
 

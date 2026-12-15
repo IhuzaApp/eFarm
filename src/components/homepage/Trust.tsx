@@ -10,7 +10,7 @@ export default function Trust() {
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14">
       <div className="rounded-[2rem] bg-white shadow-soft p-8 sm:p-10">
-        <h2 className="text-2xl font-bold">Why PetConnect</h2>
+        <h2 className="text-2xl font-bold">Why eFarm</h2>
         <div className="mt-6 grid gap-6 md:grid-cols-3">
           {items.map(({ icon: Icon, title, text, tint }) => (
             <div key={title}>

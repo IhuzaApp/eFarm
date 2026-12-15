@@ -1,18 +1,31 @@
-import VetLookup from "@/components/registry/VetLookup";
+import { Suspense } from "react";
+import { PageHeader } from "@/components/dashboard/ui";
+import { ErrorState } from "@/components/farm/StateViews";
+import VetBookings from "@/components/vets/VetBookings";
+import { listVetBookings } from "@/server/dal/vets";
+import { requireSession } from "@/server/session";
+import type { Booking } from "@/lib/vets";
 
-export const metadata = { title: "Veterinarian portal | PetConnect" };
+export const metadata = { title: "Veterinarian portal | eFarm" };
+
+async function Bookings() {
+  const session = await requireSession("vet");
+  let bookings: Booking[];
+  try {
+    bookings = await listVetBookings(session);
+  } catch {
+    return <ErrorState title="Bookings are unavailable" text="We could not load your bookings. Try again in a moment." />;
+  }
+  return <VetBookings bookings={bookings} />;
+}
 
 export default function VetHomePage() {
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-neutral-900">Find an animal</h1>
-        <p className="mt-1 max-w-2xl text-sm text-neutral-600">
-          Every animal and group on PetConnect has a permanent ID. Enter it to see the full history, then add the treatment, vaccination or check-up from your visit.
-          Records you enter are marked as entered by a licensed vet, and each lookup is recorded for the owner.
-        </p>
-      </div>
-      <VetLookup />
-    </div>
+    <>
+      <PageHeader title="Bookings" subtitle="Visits customers have paid for. Confirm that you will come, and after the visit enter the customer's code to get paid." />
+      <Suspense fallback={<div className="h-64 animate-pulse rounded-3xl bg-neutral-100" aria-busy="true" />}>
+        <Bookings />
+      </Suspense>
+    </>
   );
 }

@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Info, Minus, Plus } from "lucide-react";
+import { placeOrderAction } from "@/app/actions/orders";
 import { deliveryLabels, enabledDelivery, formatDate, formatDateRange, maxOrderOf, minOrderOf, orderTotals, unitPriceOf, validatePreferredDate } from "@/lib/farm";
 import { cn, formatMoney } from "@/lib/utils";
 import type { DeliveryMethod, FarmListing } from "@/types/farm";
@@ -62,7 +64,8 @@ export default function CheckoutPanel({ listing }: { listing: FarmListing }) {
     defaultValues: { quantity: min, delivery: options[0]?.method ?? "pickup", district: "", when: "asap", preferredDate: "" },
   });
 
-  const [submitted, setSubmitted] = useState<Values | null>(null);
+  const [submitted, setSubmitted] = useState<{ values: Values; orderNumber: string } | null>(null);
+  const [serverError, setServerError] = useState<{ text: string; signIn?: boolean } | undefined>();
 
   const quantity = useWatch({ control, name: "quantity" });
   const delivery = useWatch({ control, name: "delivery" });
@@ -71,7 +74,6 @@ export default function CheckoutPanel({ listing }: { listing: FarmListing }) {
   const selected = options.find((o) => o.method === delivery);
   const fee = selected?.fee ?? 0;
   const { subtotal, total } = orderTotals(unitPrice, safeQuantity, fee);
-  const deposit = isUpcoming ? Math.round(subtotal * listing.depositPercent) / 100 : 0;
 
   const step = stepFor(min);
   const bump = (dir: 1 | -1) => {
@@ -79,8 +81,19 @@ export default function CheckoutPanel({ listing }: { listing: FarmListing }) {
     setValue("quantity", next, { shouldValidate: true });
   };
 
-  // Demo only: the real flow will create an order request through the backend API and notify the seller.
-  const onSubmit = async (values: Values) => setSubmitted(values);
+  // The server checks everything again and works out the price itself. Nothing is charged here: the buyer pays after the seller reserves.
+  const onSubmit = async (values: Values) => {
+    setServerError(undefined);
+    const result = await placeOrderAction({
+      listingId: listing.id,
+      quantity: values.quantity,
+      delivery: values.delivery,
+      district: values.district,
+      preferredDate: values.when === "date" ? values.preferredDate : "",
+    });
+    if (result.ok) setSubmitted({ values, orderNumber: result.orderNumber });
+    else setServerError({ text: result.error, signIn: result.signIn });
+  };
 
   if (!orderable) {
     const reason =
@@ -97,21 +110,21 @@ export default function CheckoutPanel({ listing }: { listing: FarmListing }) {
   }
 
   if (submitted) {
+    const { values } = submitted;
     return (
       <div className="bg-white rounded-3xl p-6 shadow-soft" role="status">
-        <h2 className="font-bold text-lg">{isUpcoming ? "Pre-order request prepared" : "Order request prepared"}</h2>
-        <p className="mt-2 rounded-2xl bg-amber-50 text-amber-800 px-4 py-3 text-sm flex gap-2">
+        <h2 className="font-bold text-lg">{isUpcoming ? "Pre-order request sent" : "Request sent"}</h2>
+        <p className="mt-2 rounded-2xl bg-primary-50 text-primary-900 px-4 py-3 text-sm flex gap-2">
           <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />
-          <span><strong>Demo only.</strong> Nothing was sent to the seller, no order was created and no payment was taken.</span>
+          <span>Your request <strong>{submitted.orderNumber}</strong> is with the seller. Nothing has been charged. When they reserve it for you, pay from <strong>My orders</strong> with MTN or Airtel Mobile Money, or a card.</span>
         </p>
         <dl className="mt-4 space-y-2 text-sm">
-          <div className="flex justify-between"><dt className="text-neutral-500">Quantity</dt><dd className="font-semibold">{submitted.quantity.toLocaleString("en-US")}</dd></div>
-          <div className="flex justify-between"><dt className="text-neutral-500">Delivery</dt><dd className="font-semibold">{deliveryLabels[submitted.delivery].title}</dd></div>
-          <div className="flex justify-between"><dt className="text-neutral-500">Wanted by</dt><dd className="font-semibold">{submitted.when === "date" ? formatDate(submitted.preferredDate) : isUpcoming ? "When available" : "As soon as possible"}</dd></div>
-          <div className="flex justify-between border-t border-neutral-100 pt-2"><dt className="font-semibold">Estimated total</dt><dd className="font-extrabold text-primary-700">{formatMoney(total)}</dd></div>
+          <div className="flex justify-between"><dt className="text-neutral-500">Quantity</dt><dd className="font-semibold">{values.quantity.toLocaleString("en-US")}</dd></div>
+          <div className="flex justify-between"><dt className="text-neutral-500">Delivery</dt><dd className="font-semibold">{deliveryLabels[values.delivery].title}</dd></div>
+          <div className="flex justify-between"><dt className="text-neutral-500">Wanted by</dt><dd className="font-semibold">{values.when === "date" ? formatDate(values.preferredDate) : isUpcoming ? "When available" : "As soon as possible"}</dd></div>
+          <div className="flex justify-between border-t border-neutral-100 pt-2"><dt className="font-semibold">Total to pay</dt><dd className="font-extrabold text-primary-700">{formatMoney(total)}</dd></div>
         </dl>
-        <p className="mt-3 text-xs text-neutral-500">When ordering goes live, the seller will confirm availability and whether they can meet your date before any payment is requested.</p>
-        <button onClick={() => setSubmitted(null)} className="mt-4 w-full rounded-full border border-neutral-200 py-2.5 font-semibold hover:bg-neutral-50 transition-colors">Edit request</button>
+        <Link href="/dashboard/orders" className="mt-4 block w-full rounded-full bg-primary-600 py-3 text-center font-semibold text-white hover:bg-primary-700 transition-colors">Go to my orders</Link>
       </div>
     );
   }
@@ -207,20 +220,26 @@ export default function CheckoutPanel({ listing }: { listing: FarmListing }) {
       <dl className="space-y-2 text-sm border-t border-neutral-100 pt-4">
         <div className="flex justify-between"><dt className="text-neutral-500">{safeQuantity.toLocaleString("en-US")} × {formatMoney(unitPrice)}</dt><dd className="font-semibold">{formatMoney(subtotal)}</dd></div>
         <div className="flex justify-between"><dt className="text-neutral-500">Delivery</dt><dd className="font-semibold">{fee > 0 ? formatMoney(fee) : "Free"}</dd></div>
-        <div className="flex justify-between text-base pt-2 border-t border-neutral-100"><dt className="font-semibold">Estimated total</dt><dd className="font-extrabold text-primary-700">{formatMoney(total)}</dd></div>
-        {isUpcoming && <div className="flex justify-between text-neutral-600"><dt>Deposit ({listing.depositPercent}% of animals)</dt><dd className="font-semibold">{formatMoney(deposit)}</dd></div>}
+        <div className="flex justify-between text-base pt-2 border-t border-neutral-100"><dt className="font-semibold">Total to pay</dt><dd className="font-extrabold text-primary-700">{formatMoney(total)}</dd></div>
       </dl>
 
       {isUpcoming && (
         <p className="text-xs text-neutral-500">
-          {listing.availability === "confirmed" ? "The seller has confirmed this date." : "The date is an estimate and may change."} A deposit will be requested once online payments are available.
+          {listing.availability === "confirmed" ? "The seller has confirmed this date." : "The date is an estimate and may change."} You pay once the seller reserves your animals, and your money is held safely until you receive them.
+        </p>
+      )}
+
+      {serverError && (
+        <p role="alert" className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {serverError.text}{" "}
+          {serverError.signIn && <Link href={`/login?next=${encodeURIComponent(`/farm/${listing.id}`)}`} className="font-semibold underline">Sign in</Link>}
         </p>
       )}
 
       <button type="submit" disabled={isSubmitting} className="w-full rounded-full bg-primary-600 text-white py-3.5 font-semibold hover:bg-primary-700 transition-colors disabled:opacity-60">
-        {isUpcoming ? "Request pre-order" : "Request to buy"}
+        {isSubmitting ? "Sending…" : isUpcoming ? "Request pre-order" : "Request to buy"}
       </button>
-      <p className="text-xs text-neutral-500 text-center">No payment is taken. The seller confirms availability first.</p>
+      <p className="text-xs text-neutral-500 text-center">No payment is taken now. The seller confirms availability first, then you pay with MTN or Airtel Mobile Money, or a card.</p>
     </form>
   );
 }

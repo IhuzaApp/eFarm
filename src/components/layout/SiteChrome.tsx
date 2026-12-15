@@ -1,7 +1,5 @@
-"use client";
-
-import { usePathname } from "next/navigation";
-import PublicTabBar from "@/components/layout/PublicTabBar";
+import { Suspense } from "react";
+import { PublicTabBarWithSession } from "@/components/layout/SessionChrome";
 
 interface Props {
   header: React.ReactNode;
@@ -9,26 +7,23 @@ interface Props {
   children: React.ReactNode;
 }
 
-const startsWith = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
-
 /**
- * The public site chrome (navbar, footer and the phone tab bar). The admin console brings its own layout, so it skips this.
- * Signed-in areas (owner, seller and vet) supply their own tab bar and drop the footer on phones, like an app.
+ * The public site chrome: navbar, footer and the phone tab bar. It does not look at the URL. Areas that bring
+ * their own layout (the admin console, and the signed-in owner, seller and vet areas) hide the parts they do not
+ * want with <HidePublicChrome />, so this works on pages whose address is only known at request time.
  */
 export default function SiteChrome({ header, footer, children }: Props) {
-  const pathname = usePathname();
-
-  if (startsWith(pathname, "/admin")) return <>{children}</>;
-
-  const inApp = ["/dashboard", "/seller", "/vet"].some((root) => startsWith(pathname, root));
-
   return (
     <>
-      {header}
+      <div data-public-chrome="header">
+        <Suspense fallback={<div className="sticky top-0 z-50 h-16 border-b border-neutral-200/70 bg-background" />}>{header}</Suspense>
+      </div>
       <main className="flex-1">{children}</main>
-      <div className={inApp ? "hidden lg:block" : undefined}>{footer}</div>
-      <div aria-hidden className="h-[calc(4rem+env(safe-area-inset-bottom))] lg:hidden" />
-      {!inApp && <PublicTabBar />}
+      <div data-public-chrome="footer">{footer}</div>
+      <div data-public-chrome="spacer" aria-hidden className="h-[calc(4rem+env(safe-area-inset-bottom))] lg:hidden" />
+      <div data-public-chrome="tabbar">
+        <Suspense fallback={null}><PublicTabBarWithSession /></Suspense>
+      </div>
     </>
   );
 }

@@ -147,11 +147,11 @@ export interface Order {
 }
 
 export const orders: Order[] = [
-  { id: "PC-1042", petName: "Bella", emoji: "🐕", type: "Purchase", seller: "Elite Guard Dogs", amount: 1500, status: "Approved", date: "Dec 10, 2026" },
+  { id: "EF-1042", petName: "Bella", emoji: "🐕", type: "Purchase", seller: "Elite Guard Dogs", amount: 1500, status: "Approved", date: "Dec 10, 2026" },
   { id: "FO-3029", petName: "Large White weaner piglets (2)", emoji: "🐖", type: "Purchase", seller: "Green Valley Farm", amount: 130, status: "Approved", date: "Dec 12, 2026" },
-  { id: "PC-1037", petName: "Buddy", emoji: "🐕", type: "Adoption", seller: "Rwanda Animal Rescue", status: "Meeting scheduled", date: "Dec 6, 2026" },
-  { id: "PC-0988", petName: "Luna", emoji: "🐈", type: "Purchase", seller: "Feline Friends", amount: 500, status: "Completed", date: "Nov 2, 2025" },
-  { id: "PC-1051", petName: "Rocky", emoji: "🐕", type: "Adoption", seller: "Rwanda Animal Rescue", status: "Requested", date: "Dec 13, 2026" },
+  { id: "EF-1037", petName: "Buddy", emoji: "🐕", type: "Adoption", seller: "Rwanda Animal Rescue", status: "Meeting scheduled", date: "Dec 6, 2026" },
+  { id: "EF-0988", petName: "Luna", emoji: "🐈", type: "Purchase", seller: "Feline Friends", amount: 500, status: "Completed", date: "Nov 2, 2025" },
+  { id: "EF-1051", petName: "Rocky", emoji: "🐕", type: "Adoption", seller: "Rwanda Animal Rescue", status: "Requested", date: "Dec 13, 2026" },
 ];
 
 export interface Listing {

@@ -1,20 +1,32 @@
-import { accountChecks, adminAnimalRegistrations, adminHealthRecords, adminListings, adminOrders, adminPayouts, adminSellers, adminUsers } from "@/data/admin";
+import { accountChecks, adminHealthRecords, adminListings, adminSellers, adminUsers } from "@/data/admin";
+import type { PayoutRow } from "@/lib/finance";
 import { getAnimalCategory } from "@/data/categories";
-import { MAX_CODE_ATTEMPTS, escrowRecords, formatCode, sellerPayout } from "@/data/escrow";
-import { registryIdFor } from "@/data/registry";
+import { MAX_CODE_ATTEMPTS, sellerPayout } from "@/lib/escrow";
 import { daysUntil, formatDate } from "@/lib/farm";
 import { marketItems } from "@/lib/market";
 import { formatMoney } from "@/lib/utils";
+import type { HeldPayment } from "@/types/orders";
+import type { AnimalSummary, VetSummary } from "@/types/registry";
 
 /**
  * What waits for an admin:
- * - Payment: money held for an order until the buyer's confirmation code is entered (admin can release it manually)
- * - Order: purchases, adoptions, batch orders and pre-orders that are queued for approval
+ * - Payment: money held for an order until the buyer's confirmation code is entered (an admin can release it by hand)
+ * - Payout: requests from sellers and vets to be paid
  * - Animal: newly registered animals that need verifying, and new listings to review
- * - Account: new user and seller accounts that need verifying
+ * - Account: new user, seller and veterinarian accounts that need verifying
+ *
+ * Payments, payouts, animal registrations and veterinarians come from the database. The rest still runs on sample data.
  */
-export type QueueKind = "Payment" | "Order" | "Animal" | "Account" | "Health record" | "Payout" | "Dispute";
+export type QueueKind = "Payment" | "Animal" | "Account" | "Health record" | "Payout";
 export type QueueTone = "success" | "warning" | "danger" | "info" | "neutral";
+
+/** Actions that change the database go through a server action named here. The rest are stored as session decisions. */
+export type QueueHandler =
+  | "release-payment" | "refund-payment" | "approve-payout" | "reject-payout"
+  | "verify-animal" | "reject-animal" | "approve-vet" | "reject-vet";
+
+/** Handlers that move money or approve it. The admin has to confirm these with their password. */
+export const passwordHandlers: QueueHandler[] = ["release-payment", "refund-payment", "approve-payout", "reject-payout"];
 
 export interface QueueAction {
   label: string;
@@ -23,8 +35,7 @@ export interface QueueAction {
   value: string;
   /** Audit log wording. */
   action: string;
-  /** Escrow actions go through the payment store so the seller's wallet and the animal's owner update too. */
-  handler?: "release" | "refund";
+  handler?: QueueHandler;
 }
 
 export interface QueueItem {
@@ -44,78 +55,98 @@ export interface QueueItem {
   area: string;
   actions: QueueAction[];
   href: string;
-  /** A value hidden until an admin reveals it. Each reveal is recorded in the audit log. */
-  secret?: { label: string; value: string };
-  /** The order an escrow item belongs to. */
-  orderId?: string;
+  /** A value kept hidden until an admin asks for it. Asking is recorded in the audit log. */
+  secret?: { label: string };
+  /** The database row a server action works on: an order number, an animal ID or a user ID. */
+  refId?: string;
 }
 
-export const queueKinds: QueueKind[] = ["Payment", "Order", "Animal", "Account", "Health record", "Payout", "Dispute"];
+export const queueKinds: QueueKind[] = ["Payment", "Animal", "Account", "Health record", "Payout"];
 
-const waiting = (iso: string): number => Math.max(0, -daysUntil(iso));
+const waiting = (iso: string): number => Math.max(0, -daysUntil(iso.slice(0, 10)));
 
 const listingCount = (name: string): number =>
   marketItems.filter((i) => (i.kind === "pet" ? i.pet.seller.name : i.listing.farm.name) === name).length;
 
-/** Everything still waiting for an admin, oldest first, given this session's decisions. */
-export const buildQueue = (decisions: Record<string, string>, attempts: Record<string, number> = {}): QueueItem[] => {
-  const items: QueueItem[] = [];
+/* ---------- Items built from database rows ---------- */
 
-  // Payments held in escrow until the buyer's confirmation code is entered
-  for (const e of escrowRecords) {
-    if ((decisions[`escrow:${e.orderId}`] ?? e.status) !== "Held") continue;
-    const tries = attempts[e.orderId] ?? 0;
-    const locked = tries >= MAX_CODE_ATTEMPTS;
-    items.push({
+export const paymentQueueItems = (escrows: HeldPayment[], sellerFeePct = 5): QueueItem[] =>
+  escrows
+    .filter((e) => e.state === "held")
+    .map((e): QueueItem => ({
       key: `escrow:${e.orderId}`, kind: "Payment", title: e.orderId, subtitle: `${e.item} · ${e.seller}`,
-      request: locked ? "Code locked: needs a manual decision" : "Payment held, waiting for the buyer's code",
-      chip: locked ? { label: "Locked", tone: "danger" } : { label: "Held", tone: "info" }, stat: formatMoney(e.amount),
-      alert: locked ? `${MAX_CODE_ATTEMPTS} wrong code attempts` : e.note, waitingDays: Math.max(0, -daysUntil(e.heldSince)),
+      request: e.locked ? "Code locked: needs a manual decision" : "Payment held, waiting for the buyer's code",
+      chip: e.locked ? { label: "Locked", tone: "danger" } : { label: "Held", tone: "info" }, stat: formatMoney(e.amount),
+      alert: e.locked ? `${MAX_CODE_ATTEMPTS} wrong code attempts` : e.note, waitingDays: waiting(e.heldSince),
       details: [
         ["Order", e.orderId], ["Item", e.item], ["Buyer", e.buyer], ["Seller", e.seller],
-        ["Amount held", formatMoney(e.amount)], ["Seller receives", `${formatMoney(sellerPayout(e.amount))} after fee`],
-        ["Held since", formatDate(e.heldSince)], ["Code attempts", `${tries} of ${MAX_CODE_ATTEMPTS} used`],
+        ["Amount held", formatMoney(e.amount)], ["Seller receives", `${formatMoney(sellerPayout(e.amount, sellerFeePct / 100))} after fee`],
+        ["Held since", formatDate(e.heldSince.slice(0, 10))], ["Code attempts", `${e.failedAttempts} of ${MAX_CODE_ATTEMPTS} wrong`],
       ],
-      documents: [], decisionKey: `escrow:${e.orderId}`, area: "Finance", href: "/admin/finance", orderId: e.orderId,
-      secret: { label: "Confirmation code", value: formatCode(e.code) },
+      documents: [], decisionKey: `escrow:${e.orderId}`, area: "Finance", href: "/admin/finance", refId: e.orderId,
+      secret: { label: "Confirmation code" },
       actions: [
-        { label: "Release payment to seller", tone: "approve", value: "Released", action: "Manually released payment", handler: "release" },
-        { label: "Refund buyer", tone: "danger", value: "Refunded", action: "Refunded buyer", handler: "refund" },
+        { label: "Release payment to seller", tone: "approve", value: "Released", action: "Manually released payment", handler: "release-payment" },
+        { label: "Refund buyer", tone: "danger", value: "Refunded", action: "Refunded buyer", handler: "refund-payment" },
       ],
-    });
-  }
+    }));
 
-  // Orders waiting for approval
-  for (const o of adminOrders) {
-    if (o.status !== "Requested" || decisions[`orderq:${o.id}`]) continue;
-    const isPreorder = o.item.includes("(pre-order)");
-    items.push({
-      key: `orderq:${o.id}`, kind: "Order", title: o.id, subtitle: o.item, request: isPreorder ? "Pre-order waiting for approval" : "Order waiting for approval",
-      chip: { label: "Waiting", tone: "info" }, stat: o.total, waitingDays: waiting(o.date),
-      details: [["Item", o.item], ["Buyer", o.buyer], ["Seller", o.seller], ["Quantity", o.quantity.toLocaleString("en-US")], ["Total", o.total], ["Ordered", formatDate(o.date)]],
-      documents: [], decisionKey: `orderq:${o.id}`, area: "Orders", href: "/admin/orders",
+/** Payout requests that wait for a decision. Approving does not move money; paying happens on the Finance page. */
+export const payoutQueueItems = (payouts: PayoutRow[]): QueueItem[] =>
+  payouts
+    .filter((p) => p.status === "pending")
+    .map((p): QueueItem => ({
+      key: `payout:${p.id}`, kind: "Payout", title: p.code, subtitle: `${p.ownerName} · ${p.ownerKind === "vet" ? "Veterinarian" : "Seller"}`, request: "Payout request",
+      chip: { label: "Payout", tone: "info" }, stat: formatMoney(p.amount), waitingDays: waiting(p.requestedAt),
+      details: [["Requested by", p.ownerName], ["Role", p.ownerKind === "vet" ? "Veterinarian" : "Seller"], ["Amount", formatMoney(p.amount)], ["Requested", formatDate(p.requestedAt.slice(0, 10))]],
+      documents: [], decisionKey: `payout:${p.id}`, area: "Finance", href: "/admin/finance", refId: p.id,
       actions: [
-        { label: "Approve order", tone: "approve", value: "Approved", action: "Approved order" },
-        { label: "Decline", tone: "danger", value: "Declined", action: "Declined order" },
+        { label: "Approve payout", tone: "approve", value: "Approved", action: "Approved payout", handler: "approve-payout" },
+        { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected payout", handler: "reject-payout" },
       ],
-    });
-  }
+    }));
 
-  // New animals registered by owners
-  for (const r of adminAnimalRegistrations) {
-    if ((decisions[`animal:${r.id}`] ?? r.status) !== "Pending") continue;
-    items.push({
-      key: `animal:${r.id}`, kind: "Animal", title: r.name, subtitle: `${r.breed} · ${r.owner}`, request: "New animal registration",
-      chip: { label: "Verify", tone: "warning" }, stat: r.quantity > 1 ? `${r.quantity.toLocaleString("en-US")} animals` : r.identifierKind,
-      alert: r.note, waitingDays: waiting(r.submitted),
-      details: [["Animal ID", registryIdFor("registration", r.id) ?? "Not assigned"], ["Animal", `${getAnimalCategory(r.categoryId)?.name ?? "Animal"}, ${r.breed}`], ["Owner", r.owner], [r.identifierKind, r.identifier], ["Quantity", r.quantity.toLocaleString("en-US")], ["Submitted", formatDate(r.submitted)]],
-      documents: r.documents, decisionKey: `animal:${r.id}`, area: "Animals", href: "/admin/animals",
-      actions: [
-        { label: "Verify registration", tone: "approve", value: "Verified", action: "Verified animal registration" },
-        { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected animal registration" },
+/** Registrations by owners that are waiting for an admin to verify the animal. */
+export const animalQueueItems = (animals: AnimalSummary[]): QueueItem[] =>
+  animals
+    .filter((a) => a.ownerType === "user" && a.verification === "Pending")
+    .map((a): QueueItem => ({
+      key: `animal:${a.id}`, kind: "Animal", title: a.name, subtitle: `${a.breed} · ${a.owner}`, request: "New animal registration",
+      chip: { label: "Verify", tone: "warning" }, stat: a.quantity > 1 ? `${a.quantity.toLocaleString("en-US")} animals` : (a.identifierKind ?? "Animal"),
+      alert: a.note, waitingDays: 0,
+      details: [
+        ["Animal ID", a.id], ["Animal", `${getAnimalCategory(a.categoryId)?.name ?? "Animal"}, ${a.breed}`], ["Owner", a.owner],
+        [a.identifierKind ?? "Identifier", a.identifierValue ?? "None"], ["Quantity", a.quantity.toLocaleString("en-US")],
       ],
-    });
-  }
+      documents: [], decisionKey: `animal:${a.id}`, area: "Animals", href: `/admin/animals/${a.id}`, refId: a.id,
+      actions: [
+        { label: "Verify registration", tone: "approve", value: "Verified", action: "Verified animal registration", handler: "verify-animal" },
+        { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected animal registration", handler: "reject-animal" },
+      ],
+    }));
+
+export const vetQueueItems = (vets: VetSummary[]): QueueItem[] =>
+  vets
+    .filter((v) => v.status === "pending")
+    .map((v): QueueItem => ({
+      key: `vet:${v.id}`, kind: "Account", title: v.name, subtitle: `Veterinarian · ${v.email}`, request: "Veterinary licence check",
+      chip: { label: "Pending", tone: "warning" }, stat: "Veterinarian", waitingDays: waiting(v.joined),
+      details: [
+        ["Name", v.name], ["Email", v.email], ["Clinic", v.clinic ?? "Not provided"], ["Licence", v.licence ?? "Not provided"],
+        ["District", v.district ?? "Not provided"], ["Registered", formatDate(v.joined)],
+      ],
+      documents: [], decisionKey: `vet:${v.id}`, area: "Veterinarians", href: "/admin/veterinarians", refId: v.id,
+      actions: [
+        { label: "Approve veterinarian", tone: "approve", value: "Active", action: "Approved veterinarian", handler: "approve-vet" },
+        { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected veterinarian", handler: "reject-vet" },
+      ],
+    }));
+
+/* ---------- Items still built from sample data ---------- */
+
+/** Everything still waiting for an admin, oldest first. `fromDatabase` are the items built from database rows. */
+export const buildQueue = (decisions: Record<string, string>, fromDatabase: QueueItem[] = []): QueueItem[] => {
+  const items: QueueItem[] = [...fromDatabase];
 
   // New listings to review
   for (const l of adminListings) {
@@ -134,9 +165,9 @@ export const buildQueue = (decisions: Record<string, string>, attempts: Record<s
     });
   }
 
-  // New user accounts
+  // New user accounts (veterinarians are handled from the database)
   for (const u of adminUsers) {
-    if ((decisions[`user:${u.id}`] ?? u.status) !== "Pending") continue;
+    if (u.role === "Veterinarian" || (decisions[`user:${u.id}`] ?? u.status) !== "Pending") continue;
     items.push({
       key: `user:${u.id}`, kind: "Account", title: u.name, subtitle: `${u.role} · ${u.email}`, request: "New account verification",
       chip: { label: "Pending", tone: "warning" }, stat: u.role, waitingDays: waiting(u.joined),
@@ -176,30 +207,6 @@ export const buildQueue = (decisions: Record<string, string>, attempts: Record<s
         { label: "Verify record", tone: "approve", value: "Verified", action: "Verified health record" },
         { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected health record" },
       ],
-    });
-  }
-
-  for (const p of adminPayouts) {
-    if ((decisions[`payout:${p.id}`] ?? p.status) !== "Pending") continue;
-    items.push({
-      key: `payout:${p.id}`, kind: "Payout", title: p.id, subtitle: p.seller, request: "Payout request",
-      chip: { label: "Payout", tone: "info" }, stat: formatMoney(p.amount), waitingDays: waiting(p.requested),
-      details: [["Seller", p.seller], ["Amount", formatMoney(p.amount)], ["Requested", formatDate(p.requested)]],
-      documents: [], decisionKey: `payout:${p.id}`, area: "Finance", href: "/admin/finance",
-      actions: [{ label: "Approve payout", tone: "approve", value: "Approved", action: "Approved payout" }],
-    });
-  }
-
-  for (const o of adminOrders) {
-    const decision = decisions[`order:${o.id}`];
-    if (!(decision === "Disputed" || (o.dispute && decision !== "Resolved"))) continue;
-    items.push({
-      key: `order:${o.id}`, kind: "Dispute", title: o.id, subtitle: o.item, request: `${o.buyer} and ${o.seller}`,
-      chip: { label: "Dispute", tone: "danger" }, stat: o.total,
-      alert: o.dispute ?? "Marked as disputed by an admin", waitingDays: waiting(o.date),
-      details: [["Item", o.item], ["Buyer", o.buyer], ["Seller", o.seller], ["Total", o.total], ["Ordered", formatDate(o.date)]],
-      documents: [], decisionKey: `order:${o.id}`, area: "Orders", href: "/admin/orders",
-      actions: [{ label: "Mark resolved", tone: "approve", value: "Resolved", action: "Resolved order dispute" }],
     });
   }
 

@@ -4,13 +4,12 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, BadgeCheck, MapPin, MessageSquare, ShieldCheck, Star, Syringe } from "lucide-react";
 import FavoriteButton from "@/components/marketplace/FavoriteButton";
 import PetImage from "@/components/marketplace/PetImage";
+import PetRequestButton from "@/components/marketplace/PetRequestButton";
 import IdChip from "@/components/registry/IdChip";
-import { registryIdFor } from "@/data/registry";
-import { categoryEmoji, mockPets } from "@/data/mockPets";
-
-export function generateStaticParams() {
-  return mockPets.map((pet) => ({ id: pet.id }));
-}
+import { categoryEmoji } from "@/data/mockPets";
+import { formatMoney } from "@/lib/utils";
+import { getListingRegistryId, getMarketItem } from "@/server/dal/market";
+import { getListingDeliveryOptions } from "@/server/dal/orders";
 
 export default function PetDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -27,8 +26,11 @@ export default function PetDetailsPage({ params }: { params: Promise<{ id: strin
 
 async function PetDetails({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const pet = mockPets.find((p) => p.id === id);
-  if (!pet) notFound();
+  const item = await getMarketItem(id, "pet");
+  if (!item || item.kind !== "pet") notFound();
+  const pet = item.pet;
+  const registryId = await getListingRegistryId(id);
+  const deliveryOptions = await getListingDeliveryOptions(id);
 
   return (
     <div className="grid gap-8 lg:grid-cols-5">
@@ -49,10 +51,10 @@ async function PetDetails({ params }: { params: Promise<{ id: string }> }) {
               </span>
               <h1 className="mt-3 text-3xl font-extrabold tracking-tight">{pet.name}</h1>
               <p className="text-neutral-600">{pet.breed}</p>
-              {registryIdFor("listing-pet", pet.id) && <IdChip id={registryIdFor("listing-pet", pet.id) ?? ""} className="mt-2" />}
+              {registryId && <IdChip id={registryId} className="mt-2" />}
             </div>
             <div className="text-right">
-              <p className="text-2xl font-bold text-primary-700">{pet.isAdoption ? "Adoption" : `$${pet.price?.toLocaleString()}`}</p>
+              <p className="text-2xl font-bold text-primary-700">{pet.isAdoption ? "Adoption" : formatMoney(pet.price ?? 0)}</p>
               <p className="text-xs text-neutral-500">{pet.isAdoption ? "Adoption fee applies" : "Purchase price"}</p>
             </div>
           </div>
@@ -72,9 +74,7 @@ async function PetDetails({ params }: { params: Promise<{ id: string }> }) {
           </p>
 
           <div className="mt-6 grid gap-3">
-            <button className="w-full rounded-full bg-primary-600 py-3.5 text-white font-semibold hover:bg-primary-700 transition-colors">
-              {pet.isAdoption ? "Request adoption" : "Request to purchase"}
-            </button>
+            <PetRequestButton listingId={pet.id} name={pet.name} price={pet.price ?? 0} isAdoption={pet.isAdoption} options={deliveryOptions} />
             <div className="grid grid-cols-2 gap-3">
               <button className="rounded-full border border-neutral-200 py-3 font-semibold hover:bg-neutral-50 transition-colors inline-flex items-center justify-center gap-2">
                 <MessageSquare className="w-5 h-5" /> Contact seller

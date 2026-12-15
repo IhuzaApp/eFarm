@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { PawPrint } from "lucide-react";
 
-export default function AuthCard({ title, subtitle, footer, children }: { title: string; subtitle: string; footer: React.ReactNode; children: React.ReactNode }) {
+export default function AuthCard({ title, subtitle, footer, children, wide = false }: { title: string; subtitle: string; footer: React.ReactNode; children: React.ReactNode; wide?: boolean }) {
   return (
-    <div className="max-w-md mx-auto px-4 py-12">
-      <div className="bg-white rounded-[2rem] shadow-soft p-8">
-        <Link href="/" className="inline-flex w-12 h-12 rounded-2xl bg-primary-600 text-white items-center justify-center" aria-label="PetConnect home">
+    <div className={`${wide ? "max-w-4xl" : "max-w-md"} mx-auto px-4 py-8 sm:py-12`}>
+      <div className={`bg-white rounded-[2rem] shadow-soft p-5 sm:p-8 ${wide ? "lg:p-12" : ""}`}>
+        <Link href="/" className="inline-flex w-12 h-12 rounded-2xl bg-primary-600 text-white items-center justify-center" aria-label="eFarm home">
           <PawPrint className="w-6 h-6" />
         </Link>
         <h1 className="mt-5 text-3xl font-extrabold tracking-tight">{title}</h1>

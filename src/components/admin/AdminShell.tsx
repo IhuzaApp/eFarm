@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Bell, ChevronUp, ClipboardCheck, ExternalLink, Landmark, LayoutGrid, Menu, Package, PawPrint,
+  Activity, Bell, ChevronUp, ClipboardCheck, ExternalLink, Landmark, LayoutGrid, Menu, Package, PawPrint, Radio,
   ScrollText, Search, Settings, Stethoscope, Store, Syringe, Tags, Users, X, type LucideIcon,
 } from "lucide-react";
-import { currentAdmin } from "@/data/admin";
-import { usePendingCounts } from "@/store/admin";
+import { signOut } from "@/app/actions/auth";
+import { usePendingCounts, type ServerCounts } from "@/store/admin";
 import { cn } from "@/lib/utils";
 
 type CountKey = "sellers" | "users" | "vets" | "animals" | "listings" | "records" | "payouts" | "orders";
@@ -41,6 +41,7 @@ const groups: NavGroup[] = [
     items: [
       { href: "/admin/animals", label: "Animals", icon: PawPrint, count: "animals" },
       { href: "/admin/veterinarians", label: "Veterinarians", icon: Stethoscope, count: "vets" },
+      { href: "/admin/health", label: "Health & activity", icon: Activity },
       { href: "/admin/health-records", label: "Health records", icon: Syringe, count: "records" },
     ],
   },
@@ -51,6 +52,7 @@ const groups: NavGroup[] = [
       { href: "/admin/users", label: "Users", icon: Users, count: "users" },
       { href: "/admin/orders", label: "Orders", icon: Package, count: "orders" },
       { href: "/admin/finance", label: "Finance", icon: Landmark, count: "payouts" },
+      { href: "/admin/gateways", label: "Payment gateways", icon: Radio },
     ],
   },
   {
@@ -67,9 +69,15 @@ const groups: NavGroup[] = [
 const allItems = groups.flatMap((g) => g.items);
 const countText = (n: number) => (n > 99 ? "99+" : String(n));
 
-export default function AdminShell({ children }: { children: React.ReactNode }) {
+interface AdminShellProps {
+  children: React.ReactNode;
+  admin: { name: string; initials: string };
+  serverCounts: ServerCounts;
+}
+
+export default function AdminShell({ children, admin, serverCounts }: AdminShellProps) {
   const pathname = usePathname();
-  const counts = usePendingCounts();
+  const counts = usePendingCounts(serverCounts);
   const searchRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -119,7 +127,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         <div className="flex items-center justify-between px-4 pt-4 pb-3">
           <Link href="/admin" className="flex items-center gap-2" onClick={() => setOpen(false)}>
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-neutral-900 text-white"><PawPrint className="w-4 h-4" aria-hidden /></span>
-            <span className="text-base font-bold tracking-tight">PetConnect</span>
+            <span className="text-base font-bold tracking-tight">eFarm</span>
           </Link>
           <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 lg:hidden"><X className="w-5 h-5" /></button>
         </div>
@@ -168,9 +176,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           <Link href="/" className="mb-2 flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900">
             <ExternalLink className="h-3.5 w-3.5" aria-hidden /> View public site
           </Link>
+          <form action={signOut}>
+            <button type="submit" className="mb-2 w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900">Sign out</button>
+          </form>
           <div className="flex items-center gap-2.5 px-1">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-900 text-xs font-bold text-white">{currentAdmin.initials}</span>
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{currentAdmin.name}</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-900 text-xs font-bold text-white">{admin.initials}</span>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{admin.name}</span>
             <Link href="/admin" aria-label={`${totalPending} items need attention`} className="relative rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100">
               <Bell className="h-4 w-4" />
               {totalPending > 0 && <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-rose-500" />}
@@ -189,7 +200,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             {totalPending > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500" />}
           </Link>
         </header>
-        <main className="min-w-0 flex-1 p-4 lg:overflow-y-auto">{children}</main>
+        <div className="min-w-0 flex-1 p-4 lg:overflow-y-auto">{children}</div>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
-import Navbar from "@/components/layout/Navbar";
+import { NavbarWithSession } from "@/components/layout/SessionChrome";
 import Footer from "@/components/layout/Footer";
 import StoreHydrator from "@/components/layout/StoreHydrator";
 import SiteChrome from "@/components/layout/SiteChrome";
@@ -12,10 +12,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "PetConnect - Pet Marketplace & Management Platform",
-  description: "Discover, purchase, and adopt pets while managing lifetime medical records and ownership history.",
-  keywords: ["pets", "adoption", "marketplace", "pet management", "veterinary records"],
-  authors: [{ name: "PetConnect" }],
+  title: "eFarm - Animal Marketplace & Management Platform",
+  description: "Discover, buy and adopt pets and farm animals while managing lifetime health records and ownership history.",
+  keywords: ["pets", "farm animals", "adoption", "marketplace", "animal management", "veterinary records"],
+  authors: [{ name: "eFarm" }],
 };
 
 export const viewport: Viewport = {
@@ -34,7 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <body className="min-h-screen flex flex-col font-sans antialiased">
         <StoreHydrator />
-        <SiteChrome header={<Navbar />} footer={<Footer />}>
+        <SiteChrome header={<NavbarWithSession />} footer={<Footer />}>
           {children}
         </SiteChrome>
       </body>

@@ -7,7 +7,7 @@ import { animalCategories } from "@/data/categories";
 import { PLATFORM_FEE_RATE } from "@/data/dashboard";
 import { queueKinds, type QueueKind } from "@/lib/adminQueue";
 import { categoryOf, marketItems } from "@/lib/market";
-import { cn, formatMoney } from "@/lib/utils";
+import { cn, formatMoney, formatMoneyShort } from "@/lib/utils";
 import { useAdminStore } from "@/store/admin";
 
 function StatCard({ label, value, hint, icon: Icon, trend }: { label: string; value: string; hint: string; icon: LucideIcon; trend: number[] }) {
@@ -40,12 +40,10 @@ const donutPalette = [chartColors.emerald, chartColors.sky, chartColors.amber, c
 
 const kindColors: Record<QueueKind, string> = {
   Payment: chartColors.emerald,
-  Order: chartColors.sky,
   Animal: chartColors.emerald,
   Account: chartColors.violet,
   "Health record": chartColors.amber,
   Payout: chartColors.orange,
-  Dispute: chartColors.rose,
 };
 
 const statusGroup = (status: string): "Requested" | "In progress" | "Completed" | "Cancelled" => {
@@ -94,7 +92,7 @@ export default function ChartsCanvas({ waiting, className }: Props) {
   }));
 
   const waitingRows = queueKinds.map((k) => ({ label: k === "Health record" ? "Health records" : `${k}s`, value: waiting[k], color: kindColors[k] }));
-  const usd = (n: number) => `$${n >= 1000 ? `${Math.round(n / 100) / 10}k` : n}`;
+  const usd = formatMoneyShort;
 
   return (
     <section

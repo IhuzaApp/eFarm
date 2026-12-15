@@ -1,15 +1,17 @@
-import DashboardShell, { type NavItem } from "@/components/dashboard/DashboardShell";
-import { DEMO_VET } from "@/lib/registry";
+import SessionShell from "@/components/dashboard/SessionShell";
+import type { NavItem } from "@/components/dashboard/DashboardShell";
+import { animalSections } from "@/lib/animal-nav";
 
 const nav: NavItem[] = [
-  { href: "/vet", label: "Find an animal", short: "Find", icon: "search", also: ["/vet/animals"] },
+  { href: "/vet", label: "Bookings", icon: "calendar" },
+  { href: "/vet/wallet", label: "Wallet", icon: "wallet" },
+  { href: "/vet/find", label: "Find an animal", short: "Find", icon: "search", also: ["/vet/animals"] },
   { href: "/vet/patients", label: "My patients", short: "Patients", icon: "pets" },
+  { href: "/vet/services", label: "Services", icon: "settings" },
 ];
 
+const context = animalSections("/vet/animals", { href: "/vet/find", label: "Find" });
+
 export default function VetLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <DashboardShell heading="Veterinarian portal" role={`Veterinarian · ${DEMO_VET.licence}`} name={DEMO_VET.name} initials="DU" nav={nav}>
-      {children}
-    </DashboardShell>
-  );
+  return <SessionShell heading="Veterinarian portal" role="vet" roleLabel="Veterinarian" nav={nav} context={context}>{children}</SessionShell>;
 }

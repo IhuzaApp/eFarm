@@ -1,6 +1,22 @@
 import { Suspense } from "react";
 import MarketplaceContent from "@/components/marketplace/MarketplaceContent";
-import { CardGridSkeleton } from "@/components/farm/StateViews";
+import { CardGridSkeleton, ErrorState } from "@/components/farm/StateViews";
+import { getMarketItems } from "@/server/dal/market";
+import type { MarketItem } from "@/lib/market";
+
+async function Listings() {
+  let items: MarketItem[];
+  try {
+    items = await getMarketItems();
+  } catch {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <ErrorState title="Listings are unavailable" text="We could not load the marketplace. Try again in a moment." />
+      </div>
+    );
+  }
+  return <MarketplaceContent items={items} />;
+}
 
 export default function MarketplacePage() {
   return (
@@ -12,7 +28,7 @@ export default function MarketplacePage() {
         </div>
       }
     >
-      <MarketplaceContent />
+      <Listings />
     </Suspense>
   );
 }

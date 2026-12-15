@@ -1,14 +1,24 @@
+import { Suspense } from "react";
 import Hero from "@/components/homepage/Hero";
 import CategoryRail from "@/components/homepage/CategoryRail";
 import MarketSection from "@/components/homepage/MarketSection";
 import DeliveryStrip from "@/components/homepage/DeliveryStrip";
 import Trust from "@/components/homepage/Trust";
 import HowItWorks from "@/components/homepage/HowItWorks";
+import { CardGridSkeleton, ErrorState } from "@/components/farm/StateViews";
 import { animalCategories } from "@/data/categories";
-import { byRatingDesc, categoryOf, interleave, locationOf, marketItems, marketType, type MarketItem } from "@/lib/market";
+import { byRatingDesc, categoryOf, interleave, locationOf, marketType, type MarketItem } from "@/lib/market";
 import { daysUntil } from "@/lib/farm";
+import { getMarketItems } from "@/server/dal/market";
 
-export default function Home() {
+async function HomeRows() {
+  let marketItems: MarketItem[];
+  try {
+    marketItems = await getMarketItems();
+  } catch {
+    return <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"><ErrorState title="Listings are unavailable" text="We could not load the marketplace. Try again in a moment." /></div>;
+  }
+
   const categoryItems = animalCategories.map((c) => ({
     id: c.id,
     name: c.name,
@@ -40,12 +50,22 @@ export default function Home() {
 
   return (
     <>
-      <Hero />
       <CategoryRail title="Shop by animal" items={categoryItems} />
       <MarketSection title="Featured" subtitle="Popular animals from top-rated sellers" href="/marketplace" items={featured} />
       <MarketSection title="Near you in Kigali" subtitle="Located in or delivered to Kigali. Approximate locations only." href="/marketplace?location=Kigali" items={nearKigali} />
       <MarketSection title="Upcoming hatches & births" subtitle="Pre-order ahead and choose when you want them" href="/marketplace?type=upcoming" items={upcoming} />
       <MarketSection title="Looking for a home" subtitle="Adoption listings from verified shelters" href="/marketplace?type=adoption" items={adoption} />
+    </>
+  );
+}
+
+export default function Home() {
+  return (
+    <>
+      <Hero />
+      <Suspense fallback={<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"><CardGridSkeleton /></div>}>
+        <HomeRows />
+      </Suspense>
       <DeliveryStrip />
       <Trust />
       <HowItWorks />

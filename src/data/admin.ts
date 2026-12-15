@@ -78,13 +78,13 @@ const liveListings: AdminListing[] = marketItems.map((i, idx) => ({
 }));
 
 const queuedListings: AdminListing[] = [
-  { id: "x1", title: "Honey, Golden Retriever", kind: "Pet", typeLabel: "For sale", seller: "Happy Paws Breeder", price: "$1,100.00", submitted: "2026-12-13", status: "Pending review" },
-  { id: "x2", title: "Snow, Persian Cat", kind: "Pet", typeLabel: "For sale", seller: "Purrfect Kittens", price: "$850.00", submitted: "2026-12-12", status: "Pending review", flag: "Missing vaccination document" },
-  { id: "x3", title: "Zeus, German Shepherd", kind: "Pet", typeLabel: "For sale", seller: "Elite Guard Dogs", price: "$1,600.00", submitted: "2026-12-12", status: "Pending review" },
-  { id: "x4", title: "New Zealand White rabbit kits", kind: "Farm", typeLabel: "Batch", seller: "Green Valley Farm", price: "$12.00 each", submitted: "2026-12-11", status: "Pending review" },
-  { id: "x5", title: "Muscovy ducklings, spring hatch", kind: "Farm", typeLabel: "Upcoming", seller: "Lakeside Hatchery", price: "$2.50 each", submitted: "2026-12-10", status: "Pending review", flag: "Expected date is more than 90 days ahead" },
-  { id: "x6", title: "Rex, Rottweiler", kind: "Pet", typeLabel: "For sale", seller: "QuickPets Rwanda", price: "$150.00", submitted: "2026-12-08", status: "Flagged", flag: "Seller suspended; price far below market" },
-  { id: "x7", title: "Tilapia fingerlings, bulk", kind: "Farm", typeLabel: "Batch", seller: "Blue Water Aquafarm", price: "$0.10 each", submitted: "2026-12-07", status: "Flagged", flag: "No health records on file" },
+  { id: "x1", title: "Honey, Golden Retriever", kind: "Pet", typeLabel: "For sale", seller: "Happy Paws Breeder", price: "RWF 1,100", submitted: "2026-12-13", status: "Pending review" },
+  { id: "x2", title: "Snow, Persian Cat", kind: "Pet", typeLabel: "For sale", seller: "Purrfect Kittens", price: "RWF 850", submitted: "2026-12-12", status: "Pending review", flag: "Missing vaccination document" },
+  { id: "x3", title: "Zeus, German Shepherd", kind: "Pet", typeLabel: "For sale", seller: "Elite Guard Dogs", price: "RWF 1,600", submitted: "2026-12-12", status: "Pending review" },
+  { id: "x4", title: "New Zealand White rabbit kits", kind: "Farm", typeLabel: "Batch", seller: "Green Valley Farm", price: "RWF 12 each", submitted: "2026-12-11", status: "Pending review" },
+  { id: "x5", title: "Muscovy ducklings, spring hatch", kind: "Farm", typeLabel: "Upcoming", seller: "Lakeside Hatchery", price: "RWF 2.50 each", submitted: "2026-12-10", status: "Pending review", flag: "Expected date is more than 90 days ahead" },
+  { id: "x6", title: "Rex, Rottweiler", kind: "Pet", typeLabel: "For sale", seller: "QuickPets Rwanda", price: "RWF 150", submitted: "2026-12-08", status: "Flagged", flag: "Seller suspended; price far below market" },
+  { id: "x7", title: "Tilapia fingerlings, bulk", kind: "Farm", typeLabel: "Batch", seller: "Blue Water Aquafarm", price: "RWF 0.10 each", submitted: "2026-12-07", status: "Flagged", flag: "No health records on file" },
 ];
 
 export const adminListings: AdminListing[] = [...queuedListings, ...liveListings];

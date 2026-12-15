@@ -1,42 +1,45 @@
-"use client";
-
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import AuthCard, { Field, inputClass } from "@/components/layout/AuthCard";
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import LoginForm from "@/components/auth/LoginForm";
+import AuthCard from "@/components/layout/AuthCard";
+import { landingFor } from "@/lib/accounts";
+import { getSession } from "@/server/session";
 
-const schema = z.object({
-  email: z.string().min(1, "Email is required").email("Enter a valid email"),
-  password: z.string().min(8, "Use at least 8 characters"),
-});
-type Values = z.infer<typeof schema>;
+export const metadata = { title: "Sign in | eFarm" };
 
-export default function LoginPage() {
-  const router = useRouter();
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<Values>({ resolver: zodResolver(schema) });
+type Params = Promise<{ next?: string; registered?: string; reset?: string }>;
 
-  // Demo only: real sign-in (SSO) and session handling will be enforced by the backend.
-  const onSubmit = async () => router.push("/dashboard");
-
+export default function LoginPage({ searchParams }: { searchParams: Params }) {
   return (
     <AuthCard
       title="Welcome back"
-      subtitle="Sign in to manage your pets and requests."
-      footer={<>New to PetConnect? <Link href="/register" className="font-semibold text-primary-600 hover:underline">Create an account</Link></>}
+      subtitle="Sign in to manage your animals, orders and records."
+      footer={<>New to eFarm? <Link href="/register" className="font-semibold text-primary-600 hover:underline">Create an account</Link></>}
     >
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-        <Field id="email" label="Email" error={errors.email?.message}>
-          <input id="email" type="email" autoComplete="email" className={inputClass} {...register("email")} />
-        </Field>
-        <Field id="password" label="Password" error={errors.password?.message}>
-          <input id="password" type="password" autoComplete="current-password" className={inputClass} {...register("password")} />
-        </Field>
-        <button type="submit" disabled={isSubmitting} className="w-full rounded-full bg-primary-600 text-white py-3 font-semibold hover:bg-primary-700 transition-colors disabled:opacity-60">
-          Sign in
-        </button>
-      </form>
+      <Suspense fallback={<div className="h-56 animate-pulse rounded-2xl bg-neutral-100" />}>
+        <LoginBody searchParams={searchParams} />
+      </Suspense>
     </AuthCard>
+  );
+}
+
+async function LoginBody({ searchParams }: { searchParams: Params }) {
+  const { next, registered, reset } = await searchParams;
+
+  // Someone who is already signed in goes straight to their own board.
+  const session = await getSession();
+  if (session) redirect(landingFor(session.role, next));
+
+  return (
+    <div className="space-y-4">
+      {reset === "1" && <p role="status" className="rounded-2xl bg-primary-50 px-4 py-3 text-sm text-primary-900">Your password was changed. Sign in with the new one.</p>}
+      {registered === "vet" && (
+        <p role="status" className="rounded-2xl bg-primary-50 px-4 py-3 text-sm text-primary-900">
+          Your account was created. We check your veterinary licence first, and you can sign in once it is approved.
+        </p>
+      )}
+      <LoginForm next={next} />
+    </div>
   );
 }

@@ -9,7 +9,7 @@ const steps = [
 export default function HowItWorks() {
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14">
-      <h2 className="text-2xl font-bold">How PetConnect works</h2>
+      <h2 className="text-2xl font-bold">How eFarm works</h2>
       <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {steps.map((s) => (
           <li key={s.n} className="rounded-3xl bg-primary-50 p-6">

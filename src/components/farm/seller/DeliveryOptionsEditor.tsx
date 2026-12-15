@@ -64,7 +64,7 @@ export default function DeliveryOptionsEditor({ value, onChange }: Props) {
             {o.enabled && m !== "pickup" && (
               <div className="mt-4 grid gap-3 sm:grid-cols-3">
                 <label className="block text-xs font-semibold text-neutral-600">
-                  {m === "platform" ? "Estimated fee ($)" : "Delivery fee ($)"}
+                  {m === "platform" ? "Estimated fee (RWF)" : "Delivery fee (RWF)"}
                   <input type="number" min={0} step="0.5" value={o.fee} onChange={(e) => update(m, { fee: Math.max(0, Number(e.target.value) || 0) })} className={cn(input, "mt-1")} />
                 </label>
                 <label className="block text-xs font-semibold text-neutral-600">

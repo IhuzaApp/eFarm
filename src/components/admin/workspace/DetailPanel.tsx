@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Eye, FileText, MoreVertical, TriangleAlert, X } from "lucide-react";
+import { revealAdminCodeAction } from "@/app/actions/escrow";
 import { SolidChip } from "@/components/admin/workspace/QueuePanel";
 import { formatDateTime } from "@/lib/admin";
 import type { QueueAction, QueueItem } from "@/lib/adminQueue";
@@ -15,8 +16,19 @@ const tabs: Tab[] = ["Overview", "Documents", "Activity"];
 export default function DetailPanel({ item, onAct, onClose }: { item: QueueItem; onAct: (item: QueueItem, action: QueueAction) => void; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>("Overview");
   const log = useAdminStore((s) => s.log);
-  const revealCode = useAdminStore((s) => s.revealCode);
-  const [revealed, setRevealed] = useState(false);
+  const [code, setCode] = useState<string | undefined>();
+  const [revealing, startReveal] = useTransition();
+  const [codeError, setCodeError] = useState(false);
+
+  const showCode = () => {
+    if (!item.refId) return;
+    const order = item.refId;
+    startReveal(async () => {
+      const result = await revealAdminCodeAction(order);
+      if (result.ok) setCode(result.code);
+      else setCodeError(true);
+    });
+  };
 
   const activity = allAuditEntries(log).filter((e) => item.title && e.target.toLowerCase().includes(item.title.toLowerCase()));
 
@@ -56,21 +68,23 @@ export default function DetailPanel({ item, onAct, onClose }: { item: QueueItem;
                 <div className="grid grid-cols-[8.5rem_1fr] items-center gap-3">
                   <dt className="text-neutral-500">{item.secret.label}</dt>
                   <dd className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg bg-neutral-100 px-2.5 py-1 font-mono text-sm font-semibold tracking-widest text-neutral-900">{revealed ? item.secret.value : "••• •••"}</span>
-                    {!revealed && (
+                    <span className="rounded-lg bg-neutral-100 px-2.5 py-1 font-mono text-sm font-semibold tracking-widest text-neutral-900">{code ?? "••• •••"}</span>
+                    {!code && (
                       <button
                         type="button"
-                        onClick={() => { if (item.orderId) revealCode(item.orderId); setRevealed(true); }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1 text-xs font-medium hover:bg-neutral-50"
+                        onClick={showCode}
+                        disabled={revealing}
+                        className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1 text-xs font-medium hover:bg-neutral-50 disabled:opacity-60"
                       >
-                        <Eye className="w-3.5 h-3.5" aria-hidden /> Show
+                        <Eye className="w-3.5 h-3.5" aria-hidden /> {revealing ? "Loading…" : "Show"}
                       </button>
                     )}
                   </dd>
                 </div>
               )}
             </dl>
-            {item.secret && !revealed && <p className="mt-2 text-xs text-neutral-500">Showing the code is recorded in the audit log.</p>}
+            {item.secret && !code && !codeError && <p className="mt-2 text-xs text-neutral-500">Showing the code is recorded in the audit log.</p>}
+            {codeError && <p role="alert" className="mt-2 text-xs text-rose-700">The code is not available for this payment.</p>}
 
             <div className="mt-6 border-t border-neutral-100 pt-5">
               <div className="flex items-center justify-between gap-3">

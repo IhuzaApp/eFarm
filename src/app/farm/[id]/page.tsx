@@ -10,14 +10,9 @@ import { PreorderMeter, StockMeter } from "@/components/farm/StockMeter";
 import { AvailabilityBadge, ListingTypeBadge } from "@/components/farm/badges";
 import PetImage from "@/components/marketplace/PetImage";
 import IdChip from "@/components/registry/IdChip";
-import { registryIdFor } from "@/data/registry";
 import { farmCategoryEmoji, getFarmCategory } from "@/data/farmCategories";
-import { farmListings, getFarmListing } from "@/data/farm";
 import { daysUntil, formatDateRange, minOrderOf, unitPriceOf } from "@/lib/farm";
-
-export function generateStaticParams() {
-  return farmListings.map((l) => ({ id: l.id }));
-}
+import { getListingRegistryId, getMarketItem } from "@/server/dal/market";
 
 export default function FarmListingPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -34,8 +29,10 @@ export default function FarmListingPage({ params }: { params: Promise<{ id: stri
 
 async function FarmListingDetails({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const listing = getFarmListing(id);
-  if (!listing) notFound();
+  const item = await getMarketItem(id, "farm");
+  if (!item || item.kind !== "farm") notFound();
+  const listing = item.listing;
+  const registryId = await getListingRegistryId(id);
 
   const category = getFarmCategory(listing.categoryId);
   const emoji = farmCategoryEmoji(listing.categoryId);
@@ -62,7 +59,7 @@ async function FarmListingDetails({ params }: { params: Promise<{ id: string }> 
             <AvailabilityBadge listing={listing} />
           </div>
           <h1 className="mt-3 text-3xl font-extrabold tracking-tight">{listing.title}</h1>
-          {registryIdFor("listing-farm", listing.id) && <IdChip id={registryIdFor("listing-farm", listing.id) ?? ""} className="mt-2" />}
+          {registryId && <IdChip id={registryId} className="mt-2" />}
           <p className="mt-3 text-neutral-700 leading-relaxed">{listing.description}</p>
           <dl className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
             {facts.map(([k, v]) => (

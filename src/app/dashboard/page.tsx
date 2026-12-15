@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { CalendarDays, CalendarPlus, PawPrint, Search, Settings, Stethoscope, Syringe, Package, ChevronRight } from "lucide-react";
 import { Card, StatTile, StatusPill } from "@/components/dashboard/ui";
-import { appointments, orders, ownedPets, owner, vaccinations } from "@/data/dashboard";
 import OwnedAnimalsRows from "@/components/dashboard/OwnedAnimalsRows";
-import { getOwnedAnimals } from "@/lib/animals";
+import { formatDate } from "@/lib/farm";
+import { toOwnedAnimal } from "@/lib/animals";
+import { getBuyerOrders } from "@/server/dal/orders";
+import { listAppointments, listOwnedAnimals } from "@/server/dal/registry";
+import { requireSession } from "@/server/session";
 
 const quickActions = [
   { href: "/dashboard/my-animals", label: "My animals", icon: PawPrint },
@@ -12,24 +15,26 @@ const quickActions = [
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
-export default function DashboardPage() {
-  const activeOrders = orders.filter((o) => o.status !== "Completed" && o.status !== "Declined");
-  const dueVaccines = vaccinations.filter((v) => v.status !== "Up to date");
+export default async function DashboardPage() {
+  const session = await requireSession("buyer", "seller");
+  const [owned, orders, appointments] = await Promise.all([listOwnedAnimals(session), getBuyerOrders(session), listAppointments(session)]);
+
+  const activeOrders = orders.filter((o) => o.status !== "Completed" && o.status !== "Declined" && o.status !== "Cancelled");
   const next = appointments[0];
-  const nextPet = ownedPets.find((p) => p.id === next?.petId);
-  const animals = getOwnedAnimals();
+  const animals = owned.map(toOwnedAnimal);
+  const dueVaccines = animals.filter((a) => a.status.type === "vaccination" && a.status.value !== "Up to date");
   const animalCount = animals.reduce((n, a) => n + a.quantity, 0);
 
   return (
     <div className="space-y-6">
       <section className="relative overflow-hidden rounded-[2rem] bg-primary-600 text-white p-6 sm:p-8">
         <span aria-hidden className="absolute -right-4 -bottom-8 text-[9rem] leading-none opacity-20 select-none">🐾</span>
-        <p className="text-primary-100 text-sm font-medium">Pet owner dashboard</p>
-        <h1 className="mt-1 text-3xl sm:text-4xl font-extrabold tracking-tight">Welcome back, {owner.name.split(" ")[0]} 👋</h1>
+        <p className="text-primary-100 text-sm font-medium">Owner dashboard</p>
+        <h1 className="mt-1 text-3xl sm:text-4xl font-extrabold tracking-tight">Welcome back, {session.name.split(" ")[0]} 👋</h1>
         {next ? (
           <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm">
             <CalendarDays className="w-4 h-4" />
-            Next: {next.title} for {nextPet?.name} on {next.date}, {next.time}
+            Next: {next.title} for {next.animalName} on {formatDate(next.date)}, {next.time}
           </p>
         ) : (
           <p className="mt-3 text-primary-50">No upcoming appointments.</p>
@@ -52,20 +57,21 @@ export default function DashboardPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Reminders & appointments">
+          {appointments.length === 0 ? (
+            <p className="rounded-2xl bg-neutral-50 px-4 py-6 text-center text-sm text-neutral-500">No upcoming appointments.</p>
+          ) : (
           <ul className="space-y-3">
-            {appointments.map((a) => {
-              const pet = ownedPets.find((p) => p.id === a.petId);
-              return (
-                <li key={a.id} className="flex items-center gap-4 rounded-2xl bg-neutral-50 p-4">
-                  <span className="w-11 h-11 rounded-2xl bg-white shadow-soft flex items-center justify-center text-primary-600"><CalendarPlus className="w-5 h-5" /></span>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold">{a.title} · {pet?.name}</p>
-                    <p className="text-sm text-neutral-600">{a.date} at {a.time} · {a.vet}</p>
-                  </div>
-                </li>
-              );
-            })}
+            {appointments.map((a) => (
+              <li key={a.id} className="flex items-center gap-4 rounded-2xl bg-neutral-50 p-4">
+                <span className="w-11 h-11 rounded-2xl bg-white shadow-soft flex items-center justify-center text-primary-600"><CalendarPlus className="w-5 h-5" /></span>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold">{a.title} · {a.animalName}</p>
+                  <p className="text-sm text-neutral-600">{formatDate(a.date)} at {a.time}{a.vet && ` · ${a.vet}`}</p>
+                </div>
+              </li>
+            ))}
           </ul>
+          )}
         </Card>
 
         <Card title="Active requests">
@@ -74,8 +80,8 @@ export default function DashboardPage() {
               <li key={o.id} className="flex items-center gap-4 rounded-2xl bg-neutral-50 p-4">
                 <span className="text-3xl">{o.emoji}</span>
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold">{o.petName} <span className="font-normal text-neutral-500">· {o.type}</span></p>
-                  <p className="text-sm text-neutral-600">{o.seller}</p>
+                  <p className="font-semibold">{o.title} <span className="font-normal text-neutral-500">· {o.type}</span></p>
+                  <p className="text-sm text-neutral-600">{o.seller}{o.payment?.state === "held" ? " · payment held" : ""}</p>
                 </div>
                 <StatusPill status={o.status} />
               </li>
@@ -86,7 +92,7 @@ export default function DashboardPage() {
       </div>
 
       <Card title="My animals">
-        <OwnedAnimalsRows base={animals} />
+        <OwnedAnimalsRows animals={animals} />
       </Card>
     </div>
   );

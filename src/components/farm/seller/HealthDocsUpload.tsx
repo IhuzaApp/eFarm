@@ -59,7 +59,7 @@ export default function HealthDocsUpload({ value, onChange }: Props) {
   return (
     <div className="space-y-6">
       <p className="rounded-2xl bg-amber-50 text-amber-800 px-4 py-3 text-sm">
-        Records you add are submitted as <strong>Pending verification</strong>. They are shown to buyers as unverified until PetConnect or a licensed vet confirms them.
+        Records you add are submitted as <strong>Pending verification</strong>. They are shown to buyers as unverified until eFarm or a licensed vet confirms them.
       </p>
 
       <fieldset className="rounded-2xl border border-neutral-200 p-4">

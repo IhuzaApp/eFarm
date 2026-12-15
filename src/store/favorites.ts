@@ -18,6 +18,6 @@ export const useFavorites = create<FavoritesState>()(
             : [...get().ids, id],
         }),
     }),
-    { name: "petconnect-favorites", skipHydration: true },
+    { name: "efarm-favorites", skipHydration: true },
   ),
 );
