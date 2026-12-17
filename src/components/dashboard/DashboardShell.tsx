@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Boxes, CalendarDays, ClipboardList, LayoutDashboard, Package, PawPrint, Search,
+  Boxes, CalendarDays, ClipboardList, LayoutDashboard, LogOut, Package, PawPrint, Search,
   Settings, ShieldCheck, Store, Stethoscope, Syringe, Tractor, Users, Wallet, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -36,6 +36,8 @@ export interface NavItem {
   icon: keyof typeof icons;
   /** Other URL prefixes that should also highlight this item. */
   also?: string[];
+  /** On a phone this item goes in the "More" sheet instead of the bottom bar, so the bar keeps only a few tabs. */
+  more?: boolean;
 }
 
 /**
@@ -156,7 +158,15 @@ export default function DashboardShell({ heading, role, name, initials, nav, con
                 ...itemLinks.map(({ href, label, short, icon, active }) => ({ href, label: short ?? label, icon: icons[icon], active })),
                 { href: context.back.href, label: context.back.label, icon: icons[context.back.icon], active: false },
               ]
-            : nav.map(({ href, label, short, icon }) => ({ href, label: short ?? label, icon: icons[icon], active: isActive(href) }))
+            : nav.filter((n) => !n.more).map(({ href, label, short, icon }) => ({ href, label: short ?? label, icon: icons[icon], active: isActive(href) }))
+        }
+        more={context && itemBase ? [] : nav.filter((n) => n.more).map(({ href, label, icon }) => ({ href, label, icon: icons[icon], active: isActive(href) }))}
+        sheetFooter={
+          <form action={signOut}>
+            <button type="submit" className="flex w-full items-center gap-3 rounded-2xl px-2 py-3.5 text-left text-[15px] font-semibold text-rose-700 active:bg-rose-50">
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-50"><LogOut className="h-5 w-5" aria-hidden /></span> Sign out
+            </button>
+          </form>
         }
       />
     </div>

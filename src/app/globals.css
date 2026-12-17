@@ -84,3 +84,9 @@ body {
 .pb-tabbar {
   padding-bottom: calc(6rem + env(safe-area-inset-bottom));
 }
+
+/* The top progress bar slides across while the app is working. */
+@keyframes nav-progress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}

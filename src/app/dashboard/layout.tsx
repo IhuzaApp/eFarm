@@ -7,9 +7,9 @@ const nav: NavItem[] = [
   { href: "/dashboard/my-animals", label: "My animals", short: "Animals", icon: "pets", also: ["/dashboard/my-pets", "/dashboard/my-farm", "/dashboard/add-animal"] },
   { href: "/dashboard/medical-records", label: "Medical records", short: "Records", icon: "records" },
   { href: "/dashboard/orders", label: "Orders", icon: "orders" },
-  { href: "/vets/bookings", label: "Vet visits", short: "Vets", icon: "records" },
-  { href: "/seller/dashboard", label: "Sell animals", short: "Sell", icon: "store" },
-  { href: "/dashboard/settings", label: "Settings", icon: "settings" },
+  { href: "/vets/bookings", label: "Vet visits", short: "Vets", icon: "records", more: true },
+  { href: "/seller/dashboard", label: "Sell animals", short: "Sell", icon: "store", more: true },
+  { href: "/dashboard/settings", label: "Settings", icon: "settings", more: true },
 ];
 
 const context = animalSections("/dashboard/my-animals", { href: "/dashboard/my-animals", label: "Animals" });

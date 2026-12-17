@@ -4,10 +4,10 @@ import { animalSections } from "@/lib/animal-nav";
 
 const nav: NavItem[] = [
   { href: "/vet", label: "Bookings", icon: "calendar" },
-  { href: "/vet/wallet", label: "Wallet", icon: "wallet" },
+  { href: "/vet/wallet", label: "Wallet", icon: "wallet", more: true },
   { href: "/vet/find", label: "Find an animal", short: "Find", icon: "search", also: ["/vet/animals"] },
   { href: "/vet/patients", label: "My patients", short: "Patients", icon: "pets" },
-  { href: "/vet/services", label: "Services", icon: "settings" },
+  { href: "/vet/services", label: "Services", icon: "settings", more: true },
 ];
 
 const context = animalSections("/vet/animals", { href: "/vet/find", label: "Find" });

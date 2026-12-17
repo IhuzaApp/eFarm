@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { NavbarWithSession } from "@/components/layout/SessionChrome";
 import Footer from "@/components/layout/Footer";
+import NavigationProgress from "@/components/layout/NavigationProgress";
 import StoreHydrator from "@/components/layout/StoreHydrator";
 import SiteChrome from "@/components/layout/SiteChrome";
 
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${inter.variable} scroll-smooth`}
     >
       <body className="min-h-screen flex flex-col font-sans antialiased">
+        <NavigationProgress />
         <StoreHydrator />
         <SiteChrome header={<NavbarWithSession />} footer={<Footer />}>
           {children}
