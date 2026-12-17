@@ -47,7 +47,7 @@ export default function PetRequestButton({ listingId, name, price, isAdoption, o
         {placed ? (
           <div role="status" className="space-y-4">
             <p className="rounded-2xl bg-primary-50 px-4 py-3 text-sm text-primary-900">
-              Your request <strong>{placed}</strong> is with the seller. Nothing has been charged. When they reserve {name} for you, pay from <strong>My orders</strong> with MTN or Airtel Mobile Money, or a card.
+              Your request <strong>{placed}</strong> is with the seller. Nothing has been charged. When they reserve {name} for you, pay from <strong>My orders</strong> before the time shown there runs out, with MTN or Airtel Mobile Money, or a card.
             </p>
             <Link href="/dashboard/orders" className="block w-full rounded-full bg-primary-600 py-3 text-center font-semibold text-white hover:bg-primary-700">Go to my orders</Link>
           </div>

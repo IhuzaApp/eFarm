@@ -20,9 +20,15 @@ const statusTints: Record<SellerOrderStatus, string> = {
   Delivered: "bg-neutral-100 text-neutral-700",
   Cancelled: "bg-neutral-200 text-neutral-700",
   Declined: "bg-rose-100 text-rose-700",
+  Expired: "bg-neutral-200 text-neutral-700",
 };
 
-const filters: ("All" | SellerOrderStatus)[] = ["All", "Requested", "Reserved", "Confirmed", "Dispatched", "Delivered", "Cancelled", "Declined"];
+/** What the seller sees. A new request is "To review", and a reserved order is waiting for the buyer to pay. */
+const statusText: Record<SellerOrderStatus, string> = {
+  Requested: "To review", Reserved: "Waiting for payment", Confirmed: "Paid", Dispatched: "Dispatched", Delivered: "Delivered", Cancelled: "Cancelled", Declined: "Declined", Expired: "Expired, not paid",
+};
+
+const filters: ("All" | SellerOrderStatus)[] = ["All", "Requested", "Reserved", "Confirmed", "Dispatched", "Delivered", "Cancelled", "Declined", "Expired"];
 
 const paymentNote = (depositPercent: number | undefined, payment: Payment | null): string => {
   if (payment?.state === "held") return "Paid, held until the buyer's code";
@@ -46,6 +52,7 @@ export default function OrdersTable({ rows, showListing = true }: { rows: Seller
     startTransition(async () => {
       const result = await decideOrderAction(id, decision);
       if (result === "not-enough-stock") setError(stockMessage);
+      else if (result === "already-reserved") setError("Another buyer already holds this animal. It is available again if they do not pay in time.");
       else if (result === "not-actionable") setError("This order has already been handled.");
       router.refresh();
     });
@@ -73,7 +80,7 @@ export default function OrdersTable({ rows, showListing = true }: { rows: Seller
       <div className="flex gap-2 overflow-x-auto pb-3 -mx-1 px-1" role="tablist" aria-label="Order status">
         {filters.map((f) => (
           <button key={f} role="tab" aria-selected={filter === f} onClick={() => setFilter(f)} className={cn("shrink-0 rounded-full px-4 py-2 text-sm font-semibold border transition-colors", filter === f ? "bg-primary-600 border-primary-600 text-white" : "bg-white border-neutral-200 hover:border-primary-300")}>
-            {f}
+            {f === "All" ? f : statusText[f]}
           </button>
         ))}
       </div>
@@ -81,7 +88,7 @@ export default function OrdersTable({ rows, showListing = true }: { rows: Seller
       {error && <p role="alert" className="mb-3 rounded-xl bg-rose-50 px-4 py-2 text-sm text-rose-700">{error}</p>}
 
       {visible.length === 0 ? (
-        <p className="py-8 text-center text-sm text-neutral-500">No {filter.toLowerCase()} orders.</p>
+        <p className="py-8 text-center text-sm text-neutral-500">No orders in this view.</p>
       ) : (
         <>
           <ul className="space-y-3 md:hidden">
@@ -94,7 +101,7 @@ export default function OrdersTable({ rows, showListing = true }: { rows: Seller
                       <p className="font-bold">{o.id}</p>
                       <p className="text-xs text-neutral-500">{formatDate(o.date)} · {o.kind === "preorder" ? "Pre-order" : o.kind === "adoption" ? "Adoption" : "Order"}</p>
                     </div>
-                    <span className={cn("shrink-0 rounded-full px-3 py-1 text-xs font-semibold", statusTints[o.status])}>{o.status}</span>
+                    <span className={cn("shrink-0 rounded-full px-3 py-1 text-xs font-semibold", statusTints[o.status])}>{statusText[o.status]}</span>
                   </div>
                   {showListing && <Link href={`/farm/${o.listingId}`} className="mt-2 block font-medium text-primary-700">{o.listingTitle}</Link>}
                   <p className="mt-1 text-sm text-neutral-700">{o.buyer} · {o.quantity.toLocaleString("en-US")} {o.quantity === 1 ? "animal" : "animals"}</p>
@@ -147,7 +154,7 @@ export default function OrdersTable({ rows, showListing = true }: { rows: Seller
                         <p className="font-semibold">{formatMoney(total)}</p>
                         <p className="text-xs text-neutral-500">{paymentNote(o.depositPercent, o.payment)}</p>
                       </td>
-                      <td className="py-3 pr-4"><span className={cn("inline-block rounded-full px-3 py-1 text-xs font-semibold", statusTints[o.status])}>{o.status}</span></td>
+                      <td className="py-3 pr-4"><span className={cn("inline-block rounded-full px-3 py-1 text-xs font-semibold", statusTints[o.status])}>{statusText[o.status]}</span></td>
                       <td className="py-3 pr-4 min-w-[11rem]"><PaymentCell orderId={o.id} payment={o.payment} /></td>
                       <td className="py-3">{actions(o, "icons")}</td>
                     </tr>

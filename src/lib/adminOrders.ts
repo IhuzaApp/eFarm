@@ -59,10 +59,10 @@ export type OrderDetailResult = { ok: true; order: AdminOrderDetail } | { ok: fa
 
 const statusLabels: Record<string, string> = {
   requested: "Requested", reserved: "Reserved", confirmed: "Confirmed", dispatched: "Dispatched", delivered: "Delivered",
-  cancelled: "Cancelled", declined: "Declined", disputed: "Disputed",
+  cancelled: "Cancelled", declined: "Declined", disputed: "Disputed", expired: "Expired",
 };
 
 export const orderStatusLabel = (status: string): string => statusLabels[status] ?? status;
 
 export const orderStatusTone = (status: string): OrderTone =>
-  status === "delivered" ? "success" : status === "declined" || status === "cancelled" ? "neutral" : status === "disputed" ? "danger" : "info";
+  status === "delivered" ? "success" : status === "declined" || status === "cancelled" || status === "expired" ? "neutral" : status === "disputed" ? "danger" : "info";

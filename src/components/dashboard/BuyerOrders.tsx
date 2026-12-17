@@ -10,9 +10,9 @@ import { StatusPill } from "@/components/dashboard/ui";
 import PayDialog from "@/components/payments/PayDialog";
 import { cn, formatMoney } from "@/lib/utils";
 import { formatDate } from "@/lib/farm";
-import type { BuyerOrder, BuyerOrderStatus } from "@/types/orders";
+import type { BuyerOrder } from "@/types/orders";
 
-const steps: BuyerOrderStatus[] = ["Requested", "Approved", "Meeting scheduled", "Completed"];
+const steps = ["Requested", "Reserved", "Paid", "Received"];
 
 /** What the buyer sees for a paid order: the code to give the seller once the animals have arrived. */
 function PaymentPanel({ order }: { order: BuyerOrder }) {
@@ -120,7 +120,7 @@ export default function BuyerOrders({ orders, defaultPhone }: { orders: BuyerOrd
   return (
     <ul className="space-y-4">
       {orders.map((o) => {
-        const step = steps.indexOf(o.status);
+        const step = o.stage;
         return (
           <li key={o.id} className="bg-white rounded-3xl p-6 shadow-soft">
             <div className="flex flex-wrap items-center gap-4">
@@ -131,11 +131,11 @@ export default function BuyerOrders({ orders, defaultPhone }: { orders: BuyerOrd
               </div>
               <div className="text-right">
                 <p className="font-bold">{o.amount ? formatMoney(o.amount) : "Adoption fee"}</p>
-                <StatusPill status={o.status} />
+                <StatusPill status={o.label} />
               </div>
             </div>
 
-            {o.status !== "Declined" && o.status !== "Cancelled" && (
+            {o.status !== "Declined" && o.status !== "Cancelled" && o.status !== "Expired" && (
               <ol className="mt-5 grid grid-cols-4 gap-2" aria-label="Order progress">
                 {steps.map((s, i) => (
                   <li key={s} className="text-xs">
@@ -155,10 +155,12 @@ export default function BuyerOrders({ orders, defaultPhone }: { orders: BuyerOrd
             {o.payable && o.amount && (
               <div className="mt-5 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-100">
                 <p className="text-sm font-semibold text-amber-900">The seller has reserved this for you. Pay {formatMoney(o.amount)} to confirm it.</p>
+                {o.payBy && <p className="mt-1 text-xs font-semibold text-amber-900">Pay by {formatDate(o.payBy.slice(0, 10))}, {new Date(o.payBy).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Kigali" })} (Kigali time). After that the reservation is released and the animal goes back on sale.</p>}
                 <p className="mt-1 text-xs text-amber-900/80">Pay with MTN or Airtel Mobile Money, or a card. Your money is held safely, and the seller is paid only when you give them your confirmation code.</p>
                 <div className="mt-3"><PayDialog purpose="order" reference={o.id} amount={o.amount} title={`${o.title} · ${o.id}`} defaultPhone={defaultPhone} /></div>
               </div>
             )}
+            {o.status === "Expired" && <p className="mt-4 rounded-2xl bg-neutral-50 px-4 py-3 text-sm text-neutral-700">This reservation was released because it was not paid in time. Nothing was charged. You can request the animal again if it is still listed.</p>}
             {(o.status === "Requested" || o.status === "Approved") && (!o.payment || o.payment.state === "held") && <CancelOrderButton number={o.id} />}
           </li>
         );

@@ -125,7 +125,7 @@ const functions = [
   "release_escrow", "refund_escrow", "record_failed_code_attempt", "decide_order",
   "decide_vet_booking", "complete_vet_booking", "cancel_vet_booking", "record_failed_booking_code",
   "decide_payout", "create_payout", "admin_resolve_vet_booking",
-  "settle_payment", "request_payout", "start_payout", "finish_payout", "record_gateway_check", "cancel_order",
+  "settle_payment", "request_payout", "start_payout", "finish_payout", "record_gateway_check", "cancel_order", "expire_unpaid_orders",
 ];
 const fnResult = await post("/v1/metadata", {
   type: "bulk_keep_going",

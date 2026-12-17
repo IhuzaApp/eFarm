@@ -59,6 +59,13 @@ const sections: { title: string; description: string; fields: Field[] }[] = [
     ],
   },
   {
+    title: "Order reservations",
+    description: "After a seller reserves an animal, the buyer has this long to pay. An unpaid reservation is released so the animal can go to someone else.",
+    fields: [
+      { key: "reservationPayHours", label: "Time the buyer has to pay a reservation", unit: "hours", hint: "0 means no limit." },
+    ],
+  },
+  {
     title: "Payouts",
     description: "What the gateway charges to send money out. It is passed on to the seller or vet, who sees it before asking.",
     fields: [

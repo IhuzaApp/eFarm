@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { feeOf, gatewayCost, payoutRule, quotePayment, type FeeRule } from "@/lib/settings";
+import { expireUnpaidOrders } from "@/server/dal/reservations";
 import { getSettings } from "@/server/dal/settings";
 import { MTN_ERROR, mobileOf, normalizeAirtel, normalizeMtn, payInputSchema, payoutRequestSchema, type GatewayId, type PaymentView, type PayoutRequestResult, type StartPaymentResult } from "@/lib/payments";
 import { encryptCode, generateCode, hashCode } from "@/server/crypto";
@@ -231,6 +232,8 @@ interface Target {
 
 const loadTarget = async (session: Session, input: { purpose: "order" | "vet_booking"; reference: string }): Promise<Target | undefined> => {
   if (input.purpose === "order") {
+    // A reservation that ran out of time is released first, so it cannot be paid after it has gone back on sale.
+    await expireUnpaidOrders();
     const data = await asBackend<{ orders: { id: string; order_number: string; total_amount: string | number; listing: { title: string }; escrow_payment: { id: string } | null }[] }>(
       `query($n: String!, $me: uuid!) { orders(where: { order_number: { _eq: $n }, buyer_id: { _eq: $me }, status: { _eq: "reserved" } }, limit: 1) { id order_number total_amount listing { title } escrow_payment { id } } }`,
       { n: input.reference, me: session.userId },

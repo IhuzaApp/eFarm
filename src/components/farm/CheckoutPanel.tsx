@@ -116,7 +116,7 @@ export default function CheckoutPanel({ listing }: { listing: FarmListing }) {
         <h2 className="font-bold text-lg">{isUpcoming ? "Pre-order request sent" : "Request sent"}</h2>
         <p className="mt-2 rounded-2xl bg-primary-50 text-primary-900 px-4 py-3 text-sm flex gap-2">
           <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />
-          <span>Your request <strong>{submitted.orderNumber}</strong> is with the seller. Nothing has been charged. When they reserve it for you, pay from <strong>My orders</strong> with MTN or Airtel Mobile Money, or a card.</span>
+          <span>Your request <strong>{submitted.orderNumber}</strong> is with the seller. Nothing has been charged. When they reserve it for you, pay from <strong>My orders</strong> before the time shown there runs out, with MTN or Airtel Mobile Money, or a card.</span>
         </p>
         <dl className="mt-4 space-y-2 text-sm">
           <div className="flex justify-between"><dt className="text-neutral-500">Quantity</dt><dd className="font-semibold">{values.quantity.toLocaleString("en-US")}</dd></div>
@@ -225,7 +225,7 @@ export default function CheckoutPanel({ listing }: { listing: FarmListing }) {
 
       {isUpcoming && (
         <p className="text-xs text-neutral-500">
-          {listing.availability === "confirmed" ? "The seller has confirmed this date." : "The date is an estimate and may change."} You pay once the seller reserves your animals, and your money is held safely until you receive them.
+          {listing.availability === "confirmed" ? "The seller has confirmed this date." : "The date is an estimate and may change."} You pay once the seller reserves your animals (you will have limited time to pay), and your money is held safely until you receive them.
         </p>
       )}
 

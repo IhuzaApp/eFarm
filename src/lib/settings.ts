@@ -51,6 +51,10 @@ export interface PlatformSettings {
   preorderLongLockDays: number;
   /** The same for a short pre-order. */
   preorderShortLockDays: number;
+
+  /* Order reservations */
+  /** After a seller reserves an animal the buyer has this many hours to pay, then it is released. 0 means no limit. */
+  reservationPayHours: number;
 }
 
 export const defaultSettings: PlatformSettings = {
@@ -79,6 +83,7 @@ export const defaultSettings: PlatformSettings = {
   preorderLongLeadDays: 30,
   preorderLongLockDays: 30,
   preorderShortLockDays: 3,
+  reservationPayHours: 48,
 };
 
 const pct = (max: number) => z.number({ message: "Enter a number" }).min(0, `0 to ${max}`).max(max, `0 to ${max}`);
@@ -116,6 +121,7 @@ export const settingsSchema = z.object({
   preorderLongLeadDays: days,
   preorderLongLockDays: days,
   preorderShortLockDays: days,
+  reservationPayHours: hours,
 });
 
 /** Stored settings on top of the defaults, so a missing or invalid value never breaks a payment. */

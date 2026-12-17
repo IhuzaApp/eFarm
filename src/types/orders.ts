@@ -14,7 +14,7 @@ export interface Payment {
   heldSince: string;
 }
 
-export type BuyerOrderStatus = "Requested" | "Approved" | "Meeting scheduled" | "Completed" | "Declined" | "Cancelled";
+export type BuyerOrderStatus = "Requested" | "Approved" | "Meeting scheduled" | "Completed" | "Declined" | "Cancelled" | "Expired";
 
 export interface BuyerOrder {
   id: string;
@@ -24,17 +24,23 @@ export interface BuyerOrder {
   seller: string;
   amount?: number;
   status: BuyerOrderStatus;
+  /** The words shown to the buyer, which say what is happening and what to do next. */
+  label: string;
+  /** How far along: 0 requested, 1 reserved, 2 paid, 3 received. */
+  stage: number;
   date: string;
   payment: Payment | null;
   /** What eFarm kept when the buyer cancelled this paid order. */
   cancelFee?: number;
   /** The seller has reserved it and it is waiting for the buyer to pay. */
   payable?: boolean;
+  /** When an unpaid reservation is released, as an ISO time. */
+  payBy?: string;
   /** The animal that is, or will be, in My animals. */
   animalId?: string;
 }
 
-export type SellerOrderStatus = "Requested" | "Reserved" | "Confirmed" | "Dispatched" | "Delivered" | "Cancelled" | "Declined";
+export type SellerOrderStatus = "Requested" | "Reserved" | "Confirmed" | "Dispatched" | "Delivered" | "Cancelled" | "Declined" | "Expired";
 
 export interface SellerOrder {
   id: string;

@@ -19,7 +19,7 @@ export default async function DashboardPage() {
   const session = await requireSession("buyer", "seller");
   const [owned, orders, appointments] = await Promise.all([listOwnedAnimals(session), getBuyerOrders(session), listAppointments(session)]);
 
-  const activeOrders = orders.filter((o) => o.status !== "Completed" && o.status !== "Declined" && o.status !== "Cancelled");
+  const activeOrders = orders.filter((o) => o.status !== "Completed" && o.status !== "Declined" && o.status !== "Cancelled" && o.status !== "Expired");
   const next = appointments[0];
   const animals = owned.map(toOwnedAnimal);
   const dueVaccines = animals.filter((a) => a.status.type === "vaccination" && a.status.value !== "Up to date");

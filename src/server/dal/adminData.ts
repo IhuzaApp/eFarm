@@ -240,7 +240,7 @@ export const setCategoryEnabled = async (session: Session | null, categoryId: un
 /* ---------- Overview numbers ---------- */
 
 const orderGroup = (status: string): OrderGroup =>
-  status === "requested" || status === "reserved" ? "Requested" : status === "delivered" ? "Completed" : status === "cancelled" || status === "declined" ? "Cancelled" : "In progress";
+  status === "requested" || status === "reserved" ? "Requested" : status === "delivered" ? "Completed" : status === "cancelled" || status === "declined" || status === "expired" ? "Cancelled" : "In progress";
 
 const emptyGroups = (): Record<OrderGroup, number> => ({ Requested: 0, "In progress": 0, Completed: 0, Cancelled: 0 });
 

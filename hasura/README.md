@@ -234,6 +234,15 @@ Every admin page reads and writes the database. There is no sample data and no "
   account or another admin's. Switching a category off hides its listings from the marketplace and stops new animals being registered in it.
 - **Audit log** shows only what the server wrote. **Overview** queue, charts and the sidebar counts come from the database too (`getAdminStats`, `adminWaiting`).
 
+## Order flow: request, reserve, pay
+
+1. The buyer **requests** an animal. Nothing is charged, and the order starts as `requested` (the seller sees "To review").
+2. The seller **reserves** or declines it. Reserving a batch moves its animals from available to reserved stock. Reserving a **single animal** is refused if another buyer already holds it, and it
+   declines the other waiting requests for it. New requests for a held animal are refused until it is free again (migration `021_order_reservations.sql`).
+3. The buyer **pays** from My orders within the time in **Admin → Settings → Order reservations** (48 hours by default, 0 for no limit). The order shows "Reserved, pay now" and a pay-by time.
+4. A reservation that is not paid in time **expires**: stock goes back, the order shows "Expired", and the audit log says so. This runs whenever orders are read, a request is placed or a payment starts
+   (`src/server/dal/reservations.ts`), so no scheduled job is needed.
+
 ## Account settings and registering animals
 
 - **Only animals for sale are verified.** A private record or personal pet is `not_required` (no "pending" badge, nothing for admin to do). An animal a seller offers for sale

@@ -4,6 +4,8 @@ import { MAX_CODE_ATTEMPTS } from "@/lib/escrow";
 import { validatePreferredDate } from "@/lib/farm";
 import { orderRequestSchema, type ListingDeliveryOption, type OrderRequestInput, type PlaceOrderResult } from "@/lib/order-request";
 import { HasuraError, asBackend, asRole } from "@/server/hasura";
+import { expireUnpaidOrders } from "@/server/dal/reservations";
+import { getSettings } from "@/server/dal/settings";
 import { actorOf, canBuy, personalActorOf, type Session } from "@/server/session";
 import type { BuyerOrder, BuyerOrderStatus, HeldPayment, Payment, PaymentState, SellerOrder, SellerOrderStatus, WalletSummary, WalletTransaction } from "@/types/orders";
 
@@ -39,6 +41,7 @@ const buyerStatus = (s: string): BuyerOrderStatus => {
   if (s === "delivered" || s === "completed") return "Completed";
   if (s === "cancelled") return "Cancelled";
   if (s === "declined") return "Declined";
+  if (s === "expired") return "Expired";
   return "Approved";
 };
 
@@ -49,16 +52,32 @@ const sellerStatus = (s: string): SellerOrderStatus => {
   if (s === "delivered" || s === "completed" || s === "disputed") return "Delivered";
   if (s === "cancelled") return "Cancelled";
   if (s === "declined") return "Declined";
+  if (s === "expired") return "Expired";
   return "Confirmed";
 };
 
+/** What the buyer is told about an order, and how far along it is. */
+const buyerProgress = (status: string, payable: boolean): { label: string; stage: number } => {
+  switch (status) {
+    case "requested": return { label: "Waiting for seller", stage: 0 };
+    case "reserved": return { label: payable ? "Reserved, pay now" : "Reserved", stage: 1 };
+    case "confirmed": case "dispatched": case "disputed": return { label: "Paid, in progress", stage: 2 };
+    case "delivered": case "completed": return { label: "Completed", stage: 3 };
+    case "cancelled": return { label: "Cancelled", stage: 0 };
+    case "declined": return { label: "Declined", stage: 0 };
+    case "expired": return { label: "Expired", stage: 1 };
+    default: return { label: "Approved", stage: 1 };
+  }
+};
 /* ---------- Buyer ---------- */
 
 export const getBuyerOrders = async (session: Session): Promise<BuyerOrder[]> => {
   if (!canBuy(session)) return [];
+  await expireUnpaidOrders();
+  const { reservationPayHours } = await getSettings();
   const data = await asRole<{
     orders: {
-      order_number: string; kind: string; quantity: number; total_amount: number; status: string; created_at: string;
+      order_number: string; kind: string; quantity: number; total_amount: number; status: string; created_at: string; reserved_at: string | null;
       animal: { public_id: string } | null;
       listing: { title: string; category: { slug: string } };
       seller: { name: string };
@@ -67,7 +86,7 @@ export const getBuyerOrders = async (session: Session): Promise<BuyerOrder[]> =>
   }>(
     personalActorOf(session),
     `query($me: uuid!) { orders(where: { buyer_id: { _eq: $me } }, order_by: { created_at: desc }) {
-        order_number kind quantity total_amount status created_at
+        order_number kind quantity total_amount status created_at reserved_at
         animal { public_id }
         listing { title category { slug } }
         seller { name }
@@ -83,7 +102,10 @@ export const getBuyerOrders = async (session: Session): Promise<BuyerOrder[]> =>
   const kept = new Map<string, number>();
   for (const f of fees.payment_attempts) if (f.order) kept.set(f.order.order_number, (kept.get(f.order.order_number) ?? 0) + Number(f.cancel_fee));
 
-  return data.orders.map((o) => ({
+  return data.orders.map((o) => {
+    const payable = o.status === "reserved" && !o.escrow_payment && Number(o.total_amount) > 0;
+    const progress = buyerProgress(o.status, payable);
+    return {
     id: o.order_number,
     title: o.quantity > 1 ? `${o.listing.title} (${o.quantity})` : o.listing.title,
     emoji: animalCategoryEmoji(o.listing.category.slug),
@@ -91,18 +113,23 @@ export const getBuyerOrders = async (session: Session): Promise<BuyerOrder[]> =>
     seller: o.seller.name,
     amount: o.kind === "adoption" && Number(o.total_amount) === 0 ? undefined : Number(o.total_amount),
     status: buyerStatus(o.status),
+    label: progress.label,
+    stage: progress.stage,
     date: o.created_at.slice(0, 10),
     payment: toPayment(o.escrow_payment),
     cancelFee: kept.get(o.order_number),
-    payable: o.status === "reserved" && !o.escrow_payment && Number(o.total_amount) > 0,
+    payable,
+    payBy: payable && reservationPayHours > 0 && o.reserved_at ? new Date(Date.parse(o.reserved_at) + reservationPayHours * 3_600_000).toISOString() : undefined,
     animalId: o.animal?.public_id,
-  }));
+    };
+  });
 };
 
 /* ---------- Seller ---------- */
 
 export const getSellerOrders = async (session: Session): Promise<SellerOrder[]> => {
   if (session.role !== "seller") return [];
+  await expireUnpaidOrders();
   const data = await asRole<{
     orders: {
       order_number: string; kind: SellerOrder["kind"]; quantity: number; unit_price: number; delivery_method: SellerOrder["delivery"];
@@ -204,7 +231,7 @@ export const getSellerWallet = async (session: Session): Promise<WalletSummary> 
   };
 };
 
-export type DecideResult = "done" | "not-actionable" | "not-enough-stock";
+export type DecideResult = "done" | "not-actionable" | "not-enough-stock" | "already-reserved";
 
 /** A seller reserves or declines an order that is waiting for them. */
 export const decideOrder = async (session: Session, orderNumber: string, decision: "reserve" | "decline"): Promise<DecideResult> => {
@@ -217,6 +244,7 @@ export const decideOrder = async (session: Session, orderNumber: string, decisio
     return "done";
   } catch (error) {
     if (error instanceof HasuraError && /not_enough_stock/.test(error.message)) return "not-enough-stock";
+    if (error instanceof HasuraError && /already_reserved/.test(error.message)) return "already-reserved";
     if (error instanceof HasuraError && /order_not_actionable/.test(error.message)) return "not-actionable";
     throw error;
   }
@@ -266,7 +294,8 @@ export const placeOrder = async (session: Session | null, raw: unknown): Promise
   }
   const input = parsed.data;
 
-  const data = await asBackend<{ listings_by_pk: ListingForOrder | null; open: { aggregate: { count: number } } }>(
+  await expireUnpaidOrders();
+  const data = await asBackend<{ listings_by_pk: ListingForOrder | null; open: { aggregate: { count: number } }; held: { aggregate: { count: number } } }>(
     `query($id: uuid!, $me: uuid!) {
       listings_by_pk(id: $id) {
         id seller_id status purpose listing_type unit_price min_order stock_available expected_quantity preordered_quantity deposit_percent expected_date
@@ -274,6 +303,7 @@ export const placeOrder = async (session: Session | null, raw: unknown): Promise
         listing_delivery_options { method enabled fee lead_time_days }
       }
       open: orders_aggregate(where: { buyer_id: { _eq: $me }, listing_id: { _eq: $id }, status: { _in: ["requested", "reserved", "confirmed"] } }) { aggregate { count } }
+      held: orders_aggregate(where: { listing_id: { _eq: $id }, status: { _in: ["reserved", "confirmed", "dispatched", "delivered"] } }) { aggregate { count } }
     }`,
     { id: input.listingId, me: session.userId },
   );
@@ -281,6 +311,7 @@ export const placeOrder = async (session: Session | null, raw: unknown): Promise
   if (!l || l.status !== "active") return { ok: false, error: "This listing is no longer available." };
   if (l.seller.user_id === session.userId) return { ok: false, error: "You cannot order your own listing." };
   if (data.open.aggregate.count > 0) return { ok: false, error: "You already have an open request for this listing. Find it in your orders." };
+  if (l.listing_type === "individual" && data.held.aggregate.count > 0) return { ok: false, error: "This animal has just been reserved by another buyer. If they do not pay in time it will be available again." };
 
   const min = l.listing_type === "individual" ? 1 : l.min_order;
   const max = l.listing_type === "individual" ? 1 : l.listing_type === "batch" ? l.stock_available : Math.max(0, (l.expected_quantity ?? 0) - l.preordered_quantity);
