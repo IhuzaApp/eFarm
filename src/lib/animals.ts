@@ -15,7 +15,7 @@ export interface OwnedAnimal {
   tint: string;
   /** Number of animals this entry covers. 1 for a single pet or animal. */
   quantity: number;
-  status: { type: "vaccination"; value: VaccinationState } | { type: "records"; verified: boolean };
+  status: { type: "vaccination"; value: VaccinationState } | { type: "none" };
 }
 
 const farmTints = ["bg-sky-100", "bg-amber-100", "bg-lime-100", "bg-rose-100"];
@@ -37,8 +37,8 @@ export const toOwnedAnimal = (a: AnimalSummary): OwnedAnimal => ({
   photo: a.photo,
   tint: tintFor(a),
   quantity: a.quantity,
-  status: a.vaccination ? { type: "vaccination", value: a.vaccination } : { type: "records", verified: !a.hasUnverified },
+  status: a.vaccination ? { type: "vaccination", value: a.vaccination } : { type: "none" },
 });
 
 export const needsAttention = (a: OwnedAnimal): boolean =>
-  a.status.type === "vaccination" ? a.status.value !== "Up to date" : !a.status.verified;
+  a.status.type === "vaccination" && a.status.value !== "Up to date";

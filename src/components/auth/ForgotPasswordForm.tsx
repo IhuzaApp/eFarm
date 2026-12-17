@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { forgotPassword } from "@/app/actions/auth";
-import { Field, inputClass } from "@/components/layout/AuthCard";
+import { Field, inputClass, primaryButton } from "@/components/layout/AuthCard";
 import type { FormState } from "@/lib/accounts";
 
 export default function ForgotPasswordForm() {
@@ -28,7 +28,7 @@ export default function ForgotPasswordForm() {
       <Field id="email" label="Email" error={state.fieldErrors?.email}>
         <input id="email" name="email" type="email" autoComplete="email" required defaultValue={state.values?.email} className={inputClass} />
       </Field>
-      <button type="submit" disabled={pending} className="w-full rounded-full bg-primary-600 text-white py-3 font-semibold hover:bg-primary-700 transition-colors disabled:opacity-60">
+      <button type="submit" disabled={pending} className={primaryButton}>
         {pending ? "Sending…" : "Send reset link"}
       </button>
     </form>

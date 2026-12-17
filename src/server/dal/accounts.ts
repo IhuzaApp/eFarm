@@ -64,6 +64,19 @@ export const registerAccount = async (v: RegisterValues): Promise<RegisterResult
   }
 };
 
+/** Removes an account that was just created, when something that had to go with it failed. */
+export const discardNewAccount = async (userId: string): Promise<void> => {
+  await asBackend(`mutation($id: uuid!) { delete_users_by_pk(id: $id) { id } }`, { id: userId }).catch(() => undefined);
+};
+
+/** The ID type and number given at sign-up. Only admins read it, through the server. */
+export const saveIdentityCheck = async (userId: string, idType: "national_id" | "passport", idNumber: string): Promise<void> => {
+  await asBackend(
+    `mutation($o: identity_checks_insert_input!) { insert_identity_checks_one(object: $o) { user_id } }`,
+    { o: { user_id: userId, id_type: idType, id_number: idNumber } },
+  );
+};
+
 /* ---------- Forgotten passwords ---------- */
 
 const RESET_TTL_MINUTES = 60;

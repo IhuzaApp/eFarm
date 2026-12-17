@@ -7,8 +7,7 @@ import Trust from "@/components/homepage/Trust";
 import HowItWorks from "@/components/homepage/HowItWorks";
 import { CardGridSkeleton, ErrorState } from "@/components/farm/StateViews";
 import { animalCategories } from "@/data/categories";
-import { byRatingDesc, categoryOf, interleave, locationOf, marketType, type MarketItem } from "@/lib/market";
-import { daysUntil } from "@/lib/farm";
+import { byNewest, categoryOf, locationOf, marketType, type MarketItem } from "@/lib/market";
 import { getMarketItems } from "@/server/dal/market";
 
 async function HomeRows() {
@@ -26,35 +25,24 @@ async function HomeRows() {
     count: marketItems.filter((i) => categoryOf(i) === c.id).length,
   }));
 
-  const pets: MarketItem[] = marketItems.filter((i) => i.kind === "pet");
-  const farm: MarketItem[] = marketItems.filter((i) => i.kind === "farm");
+  // Rows are newest first, so what was added last is what people see first.
+  const featured = marketItems.filter((i) => marketType(i) !== "upcoming").sort(byNewest);
 
-  // Rows group listings by purpose or place, never by species, and alternate pets with farm animals.
-  const featured = interleave(
-    pets.filter((i) => i.kind === "pet" && i.pet.isFeatured).sort(byRatingDesc),
-    farm.filter((i) => marketType(i) !== "upcoming").sort(byRatingDesc),
-  );
+  const nearKigali = marketItems
+    .filter((i) => (i.kind === "pet" ? locationOf(i).startsWith("Kigali") : i.listing.delivery.seller.enabled && i.listing.delivery.seller.areas.includes("Kigali")))
+    .sort(byNewest);
 
-  const nearKigali = interleave(
-    pets.filter((i) => locationOf(i).startsWith("Kigali")).sort(byRatingDesc),
-    farm
-      .filter((i) => i.kind === "farm" && i.listing.delivery.seller.enabled && i.listing.delivery.seller.areas.includes("Kigali"))
-      .sort(byRatingDesc),
-  );
+  const upcoming = marketItems.filter((i) => marketType(i) === "upcoming").sort(byNewest);
 
-  const upcoming = marketItems
-    .filter((i) => marketType(i) === "upcoming")
-    .sort((a, b) => (a.kind === "farm" && a.listing.type === "upcoming" && b.kind === "farm" && b.listing.type === "upcoming" ? daysUntil(a.listing.expectedDate) - daysUntil(b.listing.expectedDate) : 0));
-
-  const adoption = marketItems.filter((i) => marketType(i) === "adoption").sort(byRatingDesc);
+  const adoption = marketItems.filter((i) => marketType(i) === "adoption").sort(byNewest);
 
   return (
     <>
       <CategoryRail title="Shop by animal" items={categoryItems} />
-      <MarketSection title="Featured" subtitle="Popular animals from top-rated sellers" href="/marketplace" items={featured} />
-      <MarketSection title="Near you in Kigali" subtitle="Located in or delivered to Kigali. Approximate locations only." href="/marketplace?location=Kigali" items={nearKigali} />
+      <MarketSection title="Just added" subtitle="The newest animals on eFarm" href="/marketplace" items={featured} />
+      <div className="hidden sm:contents"><MarketSection title="Near you in Kigali" subtitle="Located in or delivered to Kigali. Approximate locations only." href="/marketplace?location=Kigali" items={nearKigali} /></div>
       <MarketSection title="Upcoming hatches & births" subtitle="Pre-order ahead and choose when you want them" href="/marketplace?type=upcoming" items={upcoming} />
-      <MarketSection title="Looking for a home" subtitle="Adoption listings from verified shelters" href="/marketplace?type=adoption" items={adoption} />
+      <div className="hidden sm:contents"><MarketSection title="Looking for a home" subtitle="Adoption listings from verified shelters" href="/marketplace?type=adoption" items={adoption} /></div>
     </>
   );
 }
@@ -66,9 +54,9 @@ export default function Home() {
       <Suspense fallback={<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"><CardGridSkeleton /></div>}>
         <HomeRows />
       </Suspense>
-      <DeliveryStrip />
-      <Trust />
-      <HowItWorks />
+      <div className="hidden sm:block"><DeliveryStrip /></div>
+      <div className="hidden sm:block"><Trust /></div>
+      <div className="hidden sm:block"><HowItWorks /></div>
     </>
   );
 }

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { findAnimalAction } from "@/app/actions/registry";
 
-const examples = ["EF-DOG-0201", "EF-PIG-0304", "EF-CHK-0103"];
 
 const messages = {
   format: "Enter an ID in the format EF-DOG-0201.",
@@ -47,7 +46,7 @@ export default function VetLookup() {
             id="animal-id"
             value={value}
             onChange={(e) => { setValue(e.target.value); setError(""); }}
-            placeholder="EF-DOG-0201"
+            placeholder="EF-DOG-1234"
             autoComplete="off"
             aria-invalid={Boolean(error)}
             aria-describedby={error ? "animal-id-error" : undefined}
@@ -57,12 +56,6 @@ export default function VetLookup() {
         <button type="submit" disabled={pending} className="rounded-2xl bg-primary-600 px-6 py-3 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-60">{pending ? "Opening…" : "Open file"}</button>
       </div>
       {error && <p id="animal-id-error" role="alert" className="mt-2 text-sm text-rose-600">{error}</p>}
-      <p className="mt-4 text-xs text-neutral-500">
-        Sample IDs for this demo:{" "}
-        {examples.map((id) => (
-          <button key={id} type="button" onClick={() => { setValue(id); setError(""); }} className="mr-2 font-mono font-semibold text-primary-700 hover:underline">{id}</button>
-        ))}
-      </p>
     </form>
   );
 }

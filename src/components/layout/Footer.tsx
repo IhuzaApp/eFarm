@@ -27,14 +27,14 @@ const columns = [
       { href: "/vets", label: "Find a vet" },
       { href: "/vets/bookings", label: "My vet bookings" },
       { href: "/register?role=vet", label: "Join as a vet" },
-      { href: "/login", label: "Vet sign in" },
     ],
   },
   {
-    title: "Company",
+    title: "Get started",
     links: [
+      { href: "/register", label: "Create an account" },
       { href: "/login", label: "Sign in" },
-      { href: "/register", label: "Create account" },
+      { href: "/sell", label: "Sell on eFarm" },
     ],
   },
 ];
@@ -51,7 +51,7 @@ export default function Footer() {
             <span className="font-bold text-xl">eFarm</span>
           </div>
           <p className="mt-4 text-sm text-neutral-400 leading-relaxed">
-            Find, adopt and care for pets, with verified sellers and lifetime health records.
+            Buy, adopt and care for pets and farm animals in Rwanda, with verified sellers, licensed vets and a lifetime health record for every animal.
           </p>
         </div>
         {columns.map((c) => (
@@ -68,7 +68,7 @@ export default function Footer() {
         ))}
       </div>
       <div className="border-t border-neutral-800 py-6 text-center text-sm text-neutral-500">
-        © 2026 eFarm. Public listings show approximate locations only.
+        © 2026 eFarm. Prices are in Rwandan francs (RWF). Public listings show approximate locations only.
       </div>
     </footer>
   );

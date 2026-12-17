@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Ban, Check, RotateCcw, X } from "lucide-react";
 import { setVetStatusAction } from "@/app/actions/registry";
-import { AdminPageHeader, Badge, DemoNotice, EmptyRow, FilterTabs, Panel, RowAction, SearchBox, tableClass, type Tone } from "@/components/admin/ui";
+import { AdminPageHeader, Badge, EmptyRow, FilterTabs, Panel, RowAction, SearchBox, tableClass, type Tone } from "@/components/admin/ui";
 import { formatDate } from "@/lib/farm";
 import type { VetSummary } from "@/types/registry";
 
@@ -40,8 +40,7 @@ export default function VeterinariansView({ vets }: { vets: VetSummary[] }) {
 
   return (
     <>
-      <AdminPageHeader title="Veterinarians" description="Licensed vets who can look up an animal by its ID and add treatment and vaccination records. Check the licence before approving an account." />
-      <DemoNotice>Sample vets with example email addresses and licence numbers.</DemoNotice>
+      <AdminPageHeader title="Veterinarians" description="Licensed vets who can look up an animal by its ID and add treatment and vaccination records. Click a vet to see their ID, selfie and certificate, then approve." />
       {error && <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-4 py-2 text-sm text-rose-700">{error}</p>}
 
       <Panel
@@ -72,7 +71,7 @@ export default function VeterinariansView({ vets }: { vets: VetSummary[] }) {
               {rows.map((u) => (
                 <tr key={u.id} className={tableClass.row}>
                   <td className={tableClass.td}>
-                    <p className="font-semibold text-slate-900">{u.name}</p>
+                    <Link href={`/admin/veterinarians/${u.id}`} className="font-semibold text-slate-900 underline-offset-2 hover:underline">{u.name}</Link>
                     <p className="text-xs text-slate-500">{u.email}</p>
                     <p className="text-xs text-slate-400">Joined {formatDate(u.joined)}</p>
                   </td>

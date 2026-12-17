@@ -8,14 +8,13 @@ import { SolidChip } from "@/components/admin/workspace/QueuePanel";
 import { formatDateTime } from "@/lib/admin";
 import type { QueueAction, QueueItem } from "@/lib/adminQueue";
 import { cn } from "@/lib/utils";
-import { allAuditEntries, useAdminStore } from "@/store/admin";
+import type { AuditEntry } from "@/types/adminData";
 
 type Tab = "Overview" | "Documents" | "Activity";
 const tabs: Tab[] = ["Overview", "Documents", "Activity"];
 
-export default function DetailPanel({ item, onAct, onClose }: { item: QueueItem; onAct: (item: QueueItem, action: QueueAction) => void; onClose: () => void }) {
+export default function DetailPanel({ item, audit, onAct, onClose }: { item: QueueItem; audit: AuditEntry[]; onAct: (item: QueueItem, action: QueueAction) => void; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>("Overview");
-  const log = useAdminStore((s) => s.log);
   const [code, setCode] = useState<string | undefined>();
   const [revealing, startReveal] = useTransition();
   const [codeError, setCodeError] = useState(false);
@@ -30,7 +29,7 @@ export default function DetailPanel({ item, onAct, onClose }: { item: QueueItem;
     });
   };
 
-  const activity = allAuditEntries(log).filter((e) => item.title && e.target.toLowerCase().includes(item.title.toLowerCase()));
+  const activity = audit.filter((e) => item.title && e.target.toLowerCase().includes(item.title.toLowerCase()));
 
   return (
     <section aria-label="Details" className="flex max-h-[40rem] min-h-0 flex-1 flex-col rounded-2xl border border-neutral-200 bg-white shadow-lg xl:max-h-none">
@@ -121,15 +120,14 @@ export default function DetailPanel({ item, onAct, onClose }: { item: QueueItem;
         {tab === "Documents" && (
           <div className="mt-5">
             {item.documents.length === 0 ? (
-              <p className="rounded-xl bg-neutral-50 px-4 py-8 text-center text-sm text-neutral-500">No documents are attached to this request.</p>
+              <p className="rounded-xl bg-neutral-50 px-4 py-8 text-center text-sm text-neutral-500">Uploaded IDs, selfies and documents are shown on the {item.area} page.</p>
             ) : (
               <ul className="grid grid-cols-2 gap-3">
                 {item.documents.map((d) => (
                   <li key={d} className="rounded-xl border border-neutral-200 p-3">
                     <span className="flex h-20 items-center justify-center rounded-lg bg-neutral-100 text-neutral-400"><FileText className="w-8 h-8" aria-hidden /></span>
                     <p className="mt-2 text-xs font-medium text-neutral-800 break-words">{d}</p>
-                    <p className="text-[11px] text-neutral-400">Preview not available in demo</p>
-                  </li>
+                                      </li>
                 ))}
               </ul>
             )}

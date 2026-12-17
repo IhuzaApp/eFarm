@@ -36,7 +36,7 @@ async function LoginBody({ searchParams }: { searchParams: Params }) {
       {reset === "1" && <p role="status" className="rounded-2xl bg-primary-50 px-4 py-3 text-sm text-primary-900">Your password was changed. Sign in with the new one.</p>}
       {registered === "vet" && (
         <p role="status" className="rounded-2xl bg-primary-50 px-4 py-3 text-sm text-primary-900">
-          Your account was created. We check your veterinary licence first, and you can sign in once it is approved.
+          Your account was created. We check your ID, selfie and veterinary certificate first, and you can sign in once you are approved.
         </p>
       )}
       <LoginForm next={next} />

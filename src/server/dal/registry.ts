@@ -13,7 +13,7 @@ import type {
 const statusLabel: Record<string, AnimalStatus> = {
   not_for_sale: "Not for sale", for_sale: "For sale", adoption: "Adoption", upcoming: "Upcoming", reserved: "Reserved", sold: "Sold",
 };
-const verificationLabel: Record<string, AnimalVerification> = { pending: "Pending", verified: "Verified", rejected: "Rejected" };
+const verificationLabel: Record<string, AnimalVerification> = { not_required: "Not required", pending: "Pending", verified: "Verified", rejected: "Rejected" };
 const recordTypeLabel: Record<string, RecordType> = {
   registered: "Registered", listed: "Listed", ownership: "Ownership", treatment: "Treatment", vaccination: "Vaccination",
   check_up: "Check-up", weight: "Weight", quantity: "Quantity", note: "Note", medication: "Medication", offspring: "Offspring", procedure: "Procedure",
@@ -97,7 +97,7 @@ const toSummary = (a: AnimalRow, extra: Partial<AnimalSummary> = {}): AnimalSumm
   quantity: a.quantity,
   ...ownerOf(a),
   status: statusLabel[a.status] ?? "Not for sale",
-  verification: verificationLabel[a.verification_status] ?? "Pending",
+  verification: verificationLabel[a.verification_status] ?? "Not required",
   identifierKind: a.identifier_kind ?? undefined,
   identifierValue: a.identifier_value ?? undefined,
   hasUnverified: false,
@@ -309,7 +309,7 @@ export const registryCounts = async (session: Session): Promise<{ animals: numbe
   if (session.role !== "admin") return { animals: 0, vets: 0 };
   const data = await asRole<{ a: { aggregate: { count: number } }; v: { aggregate: { count: number } } }>(
     actorOf(session),
-    `{ a: animals_aggregate(where: { verification_status: { _eq: "pending" } }) { aggregate { count } }
+    `{ a: animals_aggregate(where: { verification_status: { _eq: "pending" }, status: { _eq: "for_sale" } }) { aggregate { count } }
        v: users_aggregate(where: { role: { _eq: "veterinarian" }, status: { _eq: "pending" } }) { aggregate { count } } }`,
   );
   return { animals: data.a.aggregate.count, vets: data.v.aggregate.count };
@@ -391,7 +391,7 @@ const registerYoungAnimals = async (
     gender: "unknown",
     status: "not_for_sale",
     parent_animal_id: parent.id,
-    verification_status: "pending",
+    verification_status: "not_required",
   };
   const born = `Born to ${parent.name} (${parent.public_id}) on ${input.date}`;
   const registeredRecord = (summary: string) => ({
@@ -554,18 +554,96 @@ const audit = (session: Session, action: string, target: string, area: string) =
     { o: { actor_user_id: session.userId, actor_name: session.name, action, target, area } },
   );
 
-/** An admin verifies, rejects or reopens a registration. */
-export const setAnimalVerification = async (session: Session, publicId: string, status: "pending" | "verified" | "rejected"): Promise<boolean> => {
-  if (session.role !== "admin") return false;
-  const result = await asBackend<{ update_animals: { returning: { name: string }[] } }>(
-    `mutation($id: String!, $status: String!) { update_animals(where: { public_id: { _eq: $id }, owner_user_id: { _is_null: false } }, _set: { verification_status: $status }) { returning { name } } }`,
-    { id: publicId, status },
+/** What setting an animal's verification can say back to the admin. */
+export type VerificationOutcome = { ok: true } | { ok: false; message: string };
+
+const ageText = (dob: string | null): string | null => {
+  if (!dob) return null;
+  const months = Math.max(0, Math.floor((Date.now() - new Date(dob).getTime()) / (30.44 * 86_400_000)));
+  return months < 24 ? `${months} month${months === 1 ? "" : "s"}` : `${Math.floor(months / 12)} years`;
+};
+
+/**
+ * An admin verifies, rejects or reopens an animal that is offered for sale. Animals that are not for sale need no check.
+ * Verifying a seller's animal puts it in the marketplace as a listing (the seller must be verified first). Rejecting or reopening takes it off.
+ */
+export const setAnimalVerification = async (session: Session, publicId: string, status: "pending" | "verified" | "rejected"): Promise<VerificationOutcome> => {
+  if (session.role !== "admin") return { ok: false, message: "Only an admin can do this." };
+  const found = await asBackend<{
+    animals: {
+      id: string; public_id: string; name: string; breed: string | null; kind: string; quantity: number; gender: string | null; date_of_birth: string | null;
+      status: string; asking_price: number | null; category_id: string; city: string | null; district: string | null;
+      owner_seller_id: string | null; owner_seller: { verification_status: string; city: string | null } | null;
+      listings: { id: string; status: string }[];
+    }[];
+  }>(
+    `query($id: String!) { animals(where: { public_id: { _eq: $id } }, limit: 1) {
+        id public_id name breed kind quantity gender date_of_birth status asking_price category_id city district owner_seller_id
+        owner_seller { verification_status city }
+        listings(order_by: { created_at: desc }) { id status }
+    } }`,
+    { id: publicId },
   );
-  const animal = result.update_animals.returning[0];
-  if (!animal) return false;
-  const action = { verified: "Verified animal registration", rejected: "Rejected animal registration", pending: "Reopened animal registration" }[status];
+  const animal = found.animals[0];
+  if (!animal) return { ok: false, message: "That animal could not be found." };
+  if (animal.status === "not_for_sale") return { ok: false, message: "This animal is not for sale, so it needs no check." };
+  const sellerOwned = !!animal.owner_seller_id;
+  if (status === "verified" && sellerOwned && animal.owner_seller?.verification_status !== "verified") {
+    return { ok: false, message: "Verify the seller first. Their animals go live only after the seller is verified." };
+  }
+  if (status === "verified" && sellerOwned && !animal.asking_price) return { ok: false, message: "This animal has no price. Ask the seller to offer it again with a price." };
+
+  await asBackend(
+    `mutation($id: uuid!, $status: String!) { update_animals_by_pk(pk_columns: { id: $id }, _set: { verification_status: $status }) { id } }`,
+    { id: animal.id, status },
+  );
+
+  if (sellerOwned) {
+    const existing = animal.listings.find((l) => l.status !== "sold");
+    if (status === "verified") {
+      if (existing) {
+        await asBackend(`mutation($id: uuid!) { update_listings_by_pk(pk_columns: { id: $id }, _set: { status: "active" }) { id } }`, { id: existing.id });
+      } else {
+        const place = animal.city ?? animal.owner_seller?.city ?? null;
+        await asBackend(
+          `mutation($o: listings_insert_input!) { insert_listings_one(object: $o) { id } }`,
+          {
+            o: {
+              seller_id: animal.owner_seller_id,
+              animal_id: animal.id,
+              category_id: animal.category_id,
+              title: animal.name,
+              breed: animal.breed,
+              description: `${animal.name}${animal.breed ? `, ${animal.breed}` : ""}. Registered on eFarm with the permanent ID ${animal.public_id}.`,
+              age_text: ageText(animal.date_of_birth),
+              gender: animal.gender,
+              purpose: "sale",
+              listing_type: animal.kind === "group" ? "batch" : "individual",
+              unit_price: animal.asking_price,
+              min_order: 1,
+              stock_available: animal.quantity,
+              health_status: "good",
+              city: place,
+              district: animal.district,
+              location: place,
+              status: "active",
+              listing_delivery_options: { data: [{ method: "pickup", enabled: true, fee: 0, areas: "{}", lead_time_days: 0 }] },
+            },
+          },
+        );
+      }
+    } else if (existing) {
+      // A rejected animal leaves the marketplace. A reopened one goes back to waiting.
+      await asBackend(
+        `mutation($id: uuid!, $status: String!) { update_listings_by_pk(pk_columns: { id: $id }, _set: { status: $status }) { id } }`,
+        { id: existing.id, status: status === "rejected" ? "removed" : "pending_review" },
+      );
+    }
+  }
+
+  const action = { verified: "Verified animal for sale", rejected: "Rejected animal for sale", pending: "Reopened animal for sale" }[status];
   await audit(session, action, `${publicId}, ${animal.name}`, "Animals");
-  return true;
+  return { ok: true };
 };
 
 /** An admin approves, rejects, suspends or reinstates a veterinarian. */

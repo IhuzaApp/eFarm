@@ -1,7 +1,7 @@
 import "server-only";
 import { asRole } from "@/server/hasura";
 import { actorOf, type Session } from "@/server/session";
-import type { AuditEntry } from "@/store/admin";
+import type { AuditEntry } from "@/types/adminData";
 
 /** The audit log kept by the database, newest first. Admins only. */
 export const listAuditEntries = async (session: Session): Promise<AuditEntry[]> => {

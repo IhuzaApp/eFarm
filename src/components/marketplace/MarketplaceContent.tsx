@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Search, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 import FarmListingCard from "@/components/farm/FarmListingCard";
 import { EmptyState } from "@/components/farm/StateViews";
 import PetCard from "@/components/marketplace/PetCard";
@@ -20,7 +20,7 @@ const typeTabs: { id: TypeFilter; label: string }[] = [
   { id: "sale", label: "For sale" },
   { id: "adoption", label: "Adoption" },
   { id: "batch", label: "Batches" },
-  { id: "upcoming", label: "Upcoming (pre-order)" },
+  { id: "upcoming", label: "Pre-order" },
 ];
 
 const field = "w-full px-4 py-2.5 rounded-2xl border border-neutral-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-primary-500";
@@ -41,12 +41,21 @@ export default function MarketplaceContent({ items }: { items: MarketItem[] }) {
   const [search, setSearch] = useState(params.get("search") ?? "");
   const [category, setCategory] = useState(params.get("category") ?? "all");
   const [type, setType] = useState<TypeFilter>(parseMarketType(params.get("type")));
+  const [showFilters, setShowFilters] = useState(params.get("filters") === "1");
+  // The header search and the Pre-order tab change the address while this page stays open, so the choices follow the address.
+  const [seenAddress, setSeenAddress] = useState(params.toString());
+  if (params.toString() !== seenAddress) {
+    setSeenAddress(params.toString());
+    setSearch(params.get("search") ?? "");
+    setCategory(params.get("category") ?? "all");
+    setType(parseMarketType(params.get("type")));
+    if (params.get("filters") === "1") setShowFilters(true);
+  }
   const [breed, setBreed] = useState("all");
   const [location, setLocation] = useState(params.get("location") ?? "");
   const [maxPrice, setMaxPrice] = useState("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
-  const [sortBy, setSortBy] = useState("recommended");
-  const [showFilters, setShowFilters] = useState(false);
+  const [sortBy, setSortBy] = useState("newest");
 
   const breedOptions = useMemo(
     () => [...new Set(items.filter((i) => category === "all" || categoryOf(i) === category).map(breedOf))].sort(),
@@ -83,7 +92,8 @@ export default function MarketplaceContent({ items }: { items: MarketItem[] }) {
         if (sortBy === "price-low") return comparePrice(a, b, 1);
         if (sortBy === "price-high") return comparePrice(a, b, -1);
         if (sortBy === "soonest") return availabilityRank(a) - availabilityRank(b);
-        return ratingOf(b) - ratingOf(a);
+        if (sortBy === "rating") return ratingOf(b) - ratingOf(a);
+        return b.listedAt.localeCompare(a.listedAt);
       });
 
     return { results: sorted, typeCounts: counts };
@@ -91,31 +101,22 @@ export default function MarketplaceContent({ items }: { items: MarketItem[] }) {
 
   const reset = () => {
     setSearch(""); setCategory("all"); setType("all"); setBreed("all"); setLocation("");
-    setMaxPrice(""); setVerifiedOnly(false); setSortBy("recommended");
+    setMaxPrice(""); setVerifiedOnly(false); setSortBy("newest");
   };
 
   const chips = [{ id: "all", name: "All animals", emoji: "✨" }, ...animalCategories];
   const priceInvalid = maxPrice.trim() !== "" && (Number.isNaN(Number(maxPrice)) || Number(maxPrice) < 0);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="rounded-[2rem] bg-primary-600 text-white p-8 sm:p-10 relative overflow-hidden">
-        <span aria-hidden className="absolute right-6 -bottom-6 text-9xl opacity-20">🐾</span>
-        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Marketplace</h1>
-        <p className="mt-2 text-primary-50 max-w-xl">Buy or adopt a single animal, order a batch, or pre-order upcoming hatches and births, all in one place.</p>
-        <div className="relative mt-6 max-w-xl">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-neutral-400" aria-hidden />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search animals, breeds or sellers…"
-            aria-label="Search animals"
-            className="w-full rounded-full bg-white text-neutral-900 pl-12 pr-4 py-3 shadow-lift focus:outline-none focus:ring-2 focus:ring-accent-400"
-          />
-        </div>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
+      <div className="sm:rounded-[2rem] sm:bg-primary-600 sm:text-white sm:p-10 relative overflow-hidden">
+        <span aria-hidden className="hidden sm:block absolute right-6 -bottom-6 text-9xl opacity-20">🐾</span>
+        <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Marketplace</h1>
+        <p className="hidden sm:block mt-2 text-primary-50 max-w-xl">Buy or adopt a single animal, order a batch, or pre-order upcoming hatches and births, all in one place.</p>
+
       </div>
 
-      <div className="mt-6 flex gap-2 overflow-x-auto pb-2" role="tablist" aria-label="Animal category">
+      <div className="mt-4 sm:mt-6 flex gap-2 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0" role="tablist" aria-label="Animal category">
         {chips.map((c) => (
           <button
             key={c.id}
@@ -129,25 +130,23 @@ export default function MarketplaceContent({ items }: { items: MarketItem[] }) {
         ))}
       </div>
 
-      <div className="mt-3 flex gap-2 overflow-x-auto pb-2" role="tablist" aria-label="Listing type">
+      <div className="mt-3 flex gap-1 overflow-x-auto border-b border-neutral-200 -mx-4 px-4 sm:mx-0 sm:px-0" role="tablist" aria-label="Listing type">
         {typeTabs.map((t) => (
           <button
             key={t.id}
             role="tab"
             aria-selected={type === t.id}
             onClick={() => setType(t.id)}
-            className={cn("shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors", type === t.id ? "bg-accent-500 text-white" : "bg-accent-50 text-accent-700 hover:bg-accent-100")}
+            className={cn("shrink-0 -mb-px border-b-2 px-3.5 py-2.5 text-sm font-semibold transition-colors", type === t.id ? "border-primary-600 text-primary-700" : "border-transparent text-neutral-500 hover:text-neutral-800")}
           >
-            {t.label} <span className="opacity-80">({typeCounts[t.id]})</span>
+            {t.label} <span className="hidden sm:inline text-xs font-medium opacity-70">{typeCounts[t.id]}</span>
           </button>
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-4">
+      <div className="mt-3 sm:mt-6 grid gap-0 lg:gap-6 lg:grid-cols-4">
         <aside className="lg:col-span-1">
-          <button type="button" onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters} className="lg:hidden w-full flex items-center justify-center gap-2 rounded-full bg-white border border-neutral-200 py-3 font-semibold">
-            <SlidersHorizontal className="w-5 h-5 text-primary-600" aria-hidden /> Filters
-          </button>
+
           <div className={cn("bg-white rounded-3xl p-6 shadow-soft space-y-5 mt-3 lg:mt-0 lg:sticky lg:top-24", showFilters ? "block" : "hidden lg:block")}>
             <h2 className="hidden lg:flex items-center gap-2 text-lg font-bold"><SlidersHorizontal className="w-5 h-5 text-primary-600" aria-hidden /> Filters</h2>
 
@@ -180,14 +179,23 @@ export default function MarketplaceContent({ items }: { items: MarketItem[] }) {
         </aside>
 
         <section className="lg:col-span-3" aria-live="polite">
-          <div className="flex items-center justify-between gap-3 mb-5">
-            <p className="text-sm text-neutral-600"><strong className="text-neutral-900">{results.length}</strong> listing{results.length !== 1 ? "s" : ""} found</p>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sort by" className="rounded-full border border-neutral-200 bg-white px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary-500">
-              <option value="recommended">Top-rated sellers</option>
-              <option value="soonest">Soonest available</option>
-              <option value="price-low">Price: low to high</option>
-              <option value="price-high">Price: high to low</option>
-            </select>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-4 sm:mb-5 mt-3 lg:mt-0">
+            <p className="text-sm text-neutral-600">
+              <strong className="text-neutral-900">{results.length}</strong> listing{results.length !== 1 ? "s" : ""}
+              {search.trim() && <> for <button type="button" onClick={() => setSearch("")} className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-800">“{search.trim()}” <X className="w-3 h-3" aria-hidden /></button></>}
+            </p>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters} className="lg:hidden inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3.5 py-2 text-sm font-semibold">
+                <SlidersHorizontal className="w-4 h-4 text-primary-600" aria-hidden /> Filters
+              </button>
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sort by" className="rounded-full border border-neutral-200 bg-white px-3.5 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary-500 max-w-[9.5rem] sm:max-w-none">
+                <option value="newest">Newest first</option>
+                <option value="rating">Top-rated</option>
+                <option value="soonest">Soonest available</option>
+                <option value="price-low">Price: low to high</option>
+                <option value="price-high">Price: high to low</option>
+              </select>
+            </div>
           </div>
 
           {results.length > 0 ? (

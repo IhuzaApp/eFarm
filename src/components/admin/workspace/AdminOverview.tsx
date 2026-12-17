@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { decidePayoutAction, resolveOrderPaymentAction } from "@/app/actions/finance";
+import { setListingStatusAction, setRecordVerificationAction, setSellerStatusAction } from "@/app/actions/adminData";
 import { setAnimalVerificationAction, setVetStatusAction } from "@/app/actions/registry";
 import ConfirmWithPassword, { type ConfirmRequest } from "@/components/admin/ConfirmWithPassword";
 import ChartsCanvas from "@/components/admin/workspace/ChartsCanvas";
@@ -10,16 +11,24 @@ import DetailPanel from "@/components/admin/workspace/DetailPanel";
 import QueuePanel, { type KindFilter } from "@/components/admin/workspace/QueuePanel";
 import { buildQueue, passwordHandlers, queueKinds, type QueueAction, type QueueHandler, type QueueItem, type QueueKind } from "@/lib/adminQueue";
 import { cn } from "@/lib/utils";
-import { useAdminStore } from "@/store/admin";
+import type { AdminStats, AuditEntry } from "@/types/adminData";
 
-/** Server actions for the queue items that live in the database and need no password. Each returns true when it changed something. */
-const runHandler = (handler: QueueHandler, refId: string): Promise<boolean> => {
+/** Server actions for the queue items that live in the database and need no password. Each says whether it changed something, and why not. */
+const runHandler = async (handler: QueueHandler, refId: string): Promise<{ ok: boolean; message?: string }> => {
   switch (handler) {
     case "verify-animal": return setAnimalVerificationAction(refId, "verified");
     case "reject-animal": return setAnimalVerificationAction(refId, "rejected");
-    case "approve-vet": return setVetStatusAction(refId, "active");
-    case "reject-vet": return setVetStatusAction(refId, "rejected");
-    default: return Promise.resolve(false);
+    case "approve-vet": return { ok: await setVetStatusAction(refId, "active") };
+    case "reject-vet": return { ok: await setVetStatusAction(refId, "rejected") };
+    case "verify-seller": return setSellerStatusAction(refId, "verified");
+    case "reject-seller": return setSellerStatusAction(refId, "rejected");
+    case "approve-listing": return setListingStatusAction(refId, "active");
+    case "remove-listing": return setListingStatusAction(refId, "removed");
+    case "verify-record": case "reject-record": {
+      const [source, id] = refId.split(":");
+      return setRecordVerificationAction(source, id, handler === "verify-record" ? "verified" : "rejected");
+    }
+    default: return { ok: false };
   }
 };
 
@@ -37,11 +46,9 @@ const runMoneyHandler = (handler: QueueHandler, refId: string, password: string)
  * The charts fill the whole page. The queue floats over it on the left and can be minimized or expanded,
  * and a detail panel slides in on the right only while an item is selected.
  */
-export default function AdminOverview({ serverItems }: { serverItems: QueueItem[] }) {
+export default function AdminOverview({ serverItems, stats, audit }: { serverItems: QueueItem[]; stats: AdminStats; audit: AuditEntry[] }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const decisions = useAdminStore((s) => s.decisions);
-  const decide = useAdminStore((s) => s.decide);
 
   const [selectedKey, setSelectedKey] = useState<string | undefined>();
   const [kind, setKind] = useState<KindFilter>("All");
@@ -50,7 +57,7 @@ export default function AdminOverview({ serverItems }: { serverItems: QueueItem[
   const [confirm, setConfirm] = useState<ConfirmRequest | undefined>();
   const [onDone, setOnDone] = useState<(() => void) | undefined>();
 
-  const queue = buildQueue(decisions, serverItems);
+  const queue = buildQueue(serverItems);
   const counts = Object.fromEntries([["All", queue.length], ...queueKinds.map((k) => [k, queue.filter((i) => i.kind === k).length])]) as Record<KindFilter, number>;
   const waiting = Object.fromEntries(queueKinds.map((k) => [k, counts[k]])) as Record<QueueKind, number>;
   const visible = queue.filter((i) => kind === "All" || i.kind === kind);
@@ -75,14 +82,12 @@ export default function AdminOverview({ serverItems }: { serverItems: QueueItem[
       }
       startTransition(async () => {
         const done = await runHandler(handler, refId);
-        if (!done) setFailed(`${item.title} could not be updated. It may already have been handled.`);
+        if (!done.ok) setFailed(done.message ?? `${item.title} could not be updated. It may already have been handled.`);
         else setSelectedKey(next?.key);
         router.refresh();
       });
       return;
     }
-    decide(item.decisionKey, action.value, { action: action.action, target: item.title, area: item.area });
-    setSelectedKey(next?.key);
   };
 
   return (
@@ -102,7 +107,7 @@ export default function AdminOverview({ serverItems }: { serverItems: QueueItem[
         />
       </div>
 
-      <ChartsCanvas waiting={waiting} className={cn("xl:h-full", queueOpen ? "xl:pl-[25rem]" : "xl:pt-[4.5rem]", selected && "xl:pr-[26rem]")} />
+      <ChartsCanvas waiting={waiting} stats={stats} className={cn("xl:h-full", queueOpen ? "xl:pl-[25rem]" : "xl:pt-[4.5rem]", selected && "xl:pr-[26rem]")} />
 
       {failed && <p role="alert" className="z-20 rounded-xl bg-rose-50 px-4 py-2 text-sm text-rose-700 shadow-md xl:absolute xl:bottom-4 xl:left-1/2 xl:-translate-x-1/2">{failed}</p>}
 
@@ -119,7 +124,7 @@ export default function AdminOverview({ serverItems }: { serverItems: QueueItem[
 
       {selected && (
         <div className="z-10 flex flex-col xl:absolute xl:bottom-4 xl:right-4 xl:top-4 xl:w-[24rem]">
-          <DetailPanel key={selected.key} item={selected} onAct={act} onClose={() => setSelectedKey(undefined)} />
+          <DetailPanel key={selected.key} item={selected} audit={audit} onAct={act} onClose={() => setSelectedKey(undefined)} />
         </div>
       )}
     </div>

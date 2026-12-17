@@ -4,9 +4,9 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import type { RegisterAnimalResult } from "@/lib/animal-form";
 import { recordInputSchema } from "@/lib/records";
-import { registerAnimal } from "@/server/dal/animals";
+import { offerAnimalForSale, registerAnimal, withdrawAnimalFromSale, type SaleChangeResult } from "@/server/dal/animals";
 import {
-  addAnimalRecord, listVaccineNames, openAnimalForVet, setAnimalVerification, setSafetyFlag, setVetStatus, type AddRecordResult, type LookupResult,
+  addAnimalRecord, listVaccineNames, openAnimalForVet, setAnimalVerification, setSafetyFlag, setVetStatus, type AddRecordResult, type LookupResult, type VerificationOutcome,
 } from "@/server/dal/registry";
 import { getSession } from "@/server/session";
 
@@ -49,11 +49,29 @@ export async function setSafetyFlagAction(animalId: string, flagged: boolean, no
   return setSafetyFlag(session, animalId, flagged, note);
 }
 
-/** An admin verifies, rejects or reopens an animal registration. */
-export async function setAnimalVerificationAction(animalId: string, status: "pending" | "verified" | "rejected"): Promise<boolean> {
+/** An admin verifies, rejects or reopens an animal that is offered for sale. */
+export async function setAnimalVerificationAction(animalId: string, status: "pending" | "verified" | "rejected"): Promise<VerificationOutcome> {
   const session = await getSession();
-  if (!session || !/^EF-[A-Z]{3}-\d{4}$/.test(animalId) || !["pending", "verified", "rejected"].includes(status)) return false;
-  return setAnimalVerification(session, animalId, status);
+  if (!session || !/^EF-[A-Z]{3}-\d{4}$/.test(animalId) || !["pending", "verified", "rejected"].includes(status)) return { ok: false, message: "Something went wrong. Reload and try again." };
+  const result = await setAnimalVerification(session, animalId, status);
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+/** A seller offers one of their private animals for sale, at a price. */
+export async function offerForSaleAction(animalId: string, price: string): Promise<SaleChangeResult> {
+  if (!/^EF-[A-Z]{3}-\d{4}$/.test(animalId) || typeof price !== "string") return { ok: false, message: "Something went wrong. Reload and try again." };
+  const result = await offerAnimalForSale(await getSession(), animalId, price);
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+/** A seller takes an animal that is waiting for approval off the sale list. */
+export async function withdrawFromSaleAction(animalId: string): Promise<SaleChangeResult> {
+  if (!/^EF-[A-Z]{3}-\d{4}$/.test(animalId)) return { ok: false, message: "Something went wrong. Reload and try again." };
+  const result = await withdrawAnimalFromSale(await getSession(), animalId);
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
 }
 
 /** An admin approves, rejects, suspends or reinstates a veterinarian. */

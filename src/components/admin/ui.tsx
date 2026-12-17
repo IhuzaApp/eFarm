@@ -1,4 +1,4 @@
-import { ShieldAlert, Search, type LucideIcon } from "lucide-react";
+import { Search, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type Tone = "success" | "warning" | "danger" | "info" | "indigo" | "neutral";
@@ -68,15 +68,6 @@ export function KpiCard({ label, value, hint, icon: Icon, tone = "indigo" }: { l
       <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">{value}</p>
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
-  );
-}
-
-export function DemoNotice({ children }: { children?: React.ReactNode }) {
-  return (
-    <p className="mb-6 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-      <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />
-      <span>{children ?? "Demo console with sample data. Decisions are kept in this browser session only. In production, every action is authorised and logged by the backend."}</span>
-    </p>
   );
 }
 

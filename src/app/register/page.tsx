@@ -19,7 +19,7 @@ async function RegisterBody({ searchParams }: { searchParams: Promise<{ role?: s
 export default function RegisterPage({ searchParams }: { searchParams: Promise<{ role?: string }> }) {
   return (
     <AuthCard
-      wide
+      split
       title="Create your account"
       subtitle="Join eFarm to find, adopt and care for animals."
       footer={<>Already have an account? <Link href="/login" className="font-semibold text-primary-600 hover:underline">Sign in</Link></>}

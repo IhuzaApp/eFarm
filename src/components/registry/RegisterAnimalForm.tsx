@@ -39,9 +39,10 @@ export default function RegisterAnimalForm({ canSell, isSeller = false, next }: 
   const router = useRouter();
   const { register, handleSubmit, setError, control, formState: { errors, isSubmitting } } = useForm<RegisterAnimalValues>({
     resolver: zodResolver(registerAnimalSchema),
-    defaultValues: { name: "", category: "", breed: "", gender: "unknown", dateOfBirth: "", quantity: 1, identifierKind: "", forSale: false, note: "" },
+    defaultValues: { name: "", category: "", breed: "", gender: "unknown", dateOfBirth: "", quantity: 1, identifierKind: "", forSale: false, askingPrice: "", note: "" },
   });
   const selectedCategory = useWatch({ control, name: "category" });
+  const forSale = useWatch({ control, name: "forSale" });
   const [photos, setPhotos] = useState<File[]>([]);
   const [photoError, setPhotoError] = useState("");
   const [formError, setFormError] = useState("");
@@ -145,10 +146,17 @@ export default function RegisterAnimalForm({ canSell, isSeller = false, next }: 
       </div>
 
       {canSell ? (
-        <label className="flex items-start gap-3 rounded-2xl bg-primary-50 p-4 text-sm">
-          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary-600" {...register("forSale")} />
-          <span><span className="font-semibold">Offer this animal for sale</span><br /><span className="text-neutral-600">The eFarm support team verifies it first. Photos of animals for sale are public once verified. Leave this off to keep it as a private record.</span></span>
-        </label>
+        <div className="space-y-3 rounded-2xl bg-primary-50 p-4 text-sm">
+          <label className="flex items-start gap-3">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary-600" {...register("forSale")} />
+            <span><span className="font-semibold">Offer this animal for sale</span><br /><span className="text-neutral-600">The eFarm support team verifies it first, then it appears in Explore for buyers. Leave this off to keep it as a private record that needs no check.</span></span>
+          </label>
+          {forSale && (
+            <Field id="askingPrice" label="Price for one animal (RWF)" error={errors.askingPrice?.message} hint="Buyers pay a deposit first and the rest when they collect the animal.">
+              <input id="askingPrice" inputMode="numeric" autoComplete="off" className={field} {...register("askingPrice")} />
+            </Field>
+          )}
+        </div>
       ) : isSeller ? (
         <p className="rounded-2xl bg-neutral-50 p-4 text-sm text-neutral-600">
           This is your own animal, kept as a personal record and not for sale. To register an animal to sell, <Link href="/seller/animals/add" className="font-semibold text-primary-700 hover:underline">add it under your seller profile</Link>.
@@ -159,7 +167,7 @@ export default function RegisterAnimalForm({ canSell, isSeller = false, next }: 
         </p>
       )}
 
-      <p className="text-xs text-neutral-500">Every registration is checked by the eFarm support team before it is marked verified. You get a permanent ID that vets can use to find the animal.</p>
+      <p className="text-xs text-neutral-500">Only animals offered for sale are checked by the eFarm support team. Every animal gets a permanent ID that vets can use to find it.</p>
 
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={isSubmitting} className="rounded-full bg-primary-600 px-8 py-3 font-semibold text-white hover:bg-primary-700 disabled:opacity-60">

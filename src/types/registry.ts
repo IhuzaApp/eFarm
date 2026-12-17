@@ -4,7 +4,7 @@ export type RecordType = "Registered" | "Listed" | "Ownership" | "Treatment" | "
 export type RecordSource = "owner" | "vet" | "seller" | "system";
 export type RecordVerification = "unverified" | "pending" | "verified" | "rejected";
 export type AnimalStatus = "Not for sale" | "For sale" | "Adoption" | "Upcoming" | "Reserved" | "Sold";
-export type AnimalVerification = "Pending" | "Verified" | "Rejected";
+export type AnimalVerification = "Not required" | "Pending" | "Verified" | "Rejected";
 export type VaccinationState = "Up to date" | "Due soon" | "Overdue";
 
 /** The kinds of record an owner or vet can add by hand. */

@@ -10,8 +10,6 @@ import type {
   VerificationStatus,
 } from "@/types/farm";
 
-/** Reference "today" for mock data. Keeps server rendering deterministic. */
-export const DEMO_TODAY = "2026-12-14";
 export const MAX_UPCOMING_DAYS = 90;
 const DAY_MS = 86_400_000;
 
@@ -28,7 +26,8 @@ export const verificationLabels: Record<VerificationStatus, string> = {
   rejected: "Rejected",
 };
 
-export const daysUntil = (iso: string): number => Math.round((Date.parse(iso) - Date.parse(DEMO_TODAY)) / DAY_MS);
+/** Whole days from today to an ISO date. Negative when it is in the past. */
+export const daysUntil = (iso: string, today: string = new Date().toISOString().slice(0, 10)): number => Math.round((Date.parse(iso) - Date.parse(today)) / DAY_MS);
 
 /** True when the ISO date is later than "now". `nowMs` defaults to the current time at call time. */
 export const isFutureDate = (iso: string, nowMs: number = Date.now()): boolean => Date.parse(iso) > nowMs;

@@ -73,9 +73,16 @@ export const registerSchema = z
     // Veterinarians
     clinic: z.string().trim().max(100).optional(),
     licence: z.string().trim().max(40).optional(),
+    // Sellers and veterinarians prove who they are with an ID or passport.
+    idType: z.enum(["national_id", "passport"]).optional(),
+    idNumber: z.string().trim().max(40).optional(),
   })
   .superRefine((d, ctx) => {
     if (d.password !== d.confirm) ctx.addIssue({ code: "custom", path: ["confirm"], message: "Passwords don't match" });
+    if (d.role === "seller" || d.role === "vet") {
+      if (!d.idType) ctx.addIssue({ code: "custom", path: ["idType"], message: "Choose ID card or passport" });
+      if (!d.idNumber || d.idNumber.length < 4) ctx.addIssue({ code: "custom", path: ["idNumber"], message: "Enter the number on your ID or passport" });
+    }
     if (d.role === "seller") {
       if (!d.businessName || d.businessName.length < 2) ctx.addIssue({ code: "custom", path: ["businessName"], message: "Enter your business or seller name" });
       if (!d.sellerKind) ctx.addIssue({ code: "custom", path: ["sellerKind"], message: "Choose what kind of seller you are" });

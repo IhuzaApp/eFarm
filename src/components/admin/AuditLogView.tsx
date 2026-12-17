@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { AdminPageHeader, Badge, DemoNotice, EmptyRow, Panel, SearchBox, tableClass, type Tone } from "@/components/admin/ui";
+import { AdminPageHeader, Badge, EmptyRow, Panel, SearchBox, tableClass, type Tone } from "@/components/admin/ui";
 import { formatDateTime } from "@/lib/admin";
-import { useAdminStore, type AuditEntry } from "@/store/admin";
+import type { AuditEntry } from "@/types/adminData";
 
 const areaTone: Record<string, Tone> = {
   Sellers: "indigo",
@@ -18,13 +18,12 @@ const areaTone: Record<string, Tone> = {
   Settings: "neutral",
 };
 
-/** Entries from the database, plus this session's decisions on the sample-data areas at the top. */
+/** The audit log kept by the database, newest first. */
 export default function AuditLogView({ serverEntries }: { serverEntries: AuditEntry[] }) {
-  const log = useAdminStore((s) => s.log);
   const [area, setArea] = useState("All areas");
   const [search, setSearch] = useState("");
 
-  const entries = [...log, ...serverEntries];
+  const entries = serverEntries;
   const areas = ["All areas", ...new Set(entries.map((e) => e.area))];
 
   const rows = entries.filter((e) => {
@@ -35,8 +34,7 @@ export default function AuditLogView({ serverEntries }: { serverEntries: AuditEn
 
   return (
     <>
-      <AdminPageHeader title="Audit log" description="A record of every moderation and configuration action. In production this log is written by the backend and cannot be edited." />
-      <DemoNotice>{log.length > 0 ? `${log.length} action${log.length === 1 ? "" : "s"} recorded in this session appear at the top.` : "Actions you take in this session will appear at the top of this log."}</DemoNotice>
+      <AdminPageHeader title="Audit log" description="A record of every moderation, payment and configuration action, written by the server when it happens. It cannot be edited." />
 
       <Panel
         flush

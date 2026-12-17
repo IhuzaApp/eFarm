@@ -8,7 +8,7 @@ import {
   ScrollText, Search, Settings, Stethoscope, Store, Syringe, Tags, Users, X, type LucideIcon,
 } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
-import { usePendingCounts, type ServerCounts } from "@/store/admin";
+import { pendingCounts, type ServerCounts } from "@/lib/adminCounts";
 import { cn } from "@/lib/utils";
 
 type CountKey = "sellers" | "users" | "vets" | "animals" | "listings" | "records" | "payouts" | "orders";
@@ -77,7 +77,7 @@ interface AdminShellProps {
 
 export default function AdminShell({ children, admin, serverCounts }: AdminShellProps) {
   const pathname = usePathname();
-  const counts = usePendingCounts(serverCounts);
+  const counts = pendingCounts(serverCounts);
   const searchRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

@@ -8,7 +8,6 @@
     "start": "next start",
     "lint": "eslint",
     "hasura:apply": "node --env-file=.env scripts/hasura-apply.mjs",
-    "hasura:seed": "tsx --env-file=.env scripts/seed-hasura.mts",
     "hasura:user": "tsx --env-file=.env scripts/hasura-user.mts"
   },
   "dependencies": {

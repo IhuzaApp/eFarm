@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { StatusPill } from "@/components/dashboard/ui";
-import { VerificationBadge } from "@/components/farm/badges";
 import IdChip from "@/components/registry/IdChip";
 import AnimalAvatar from "@/components/media/AnimalAvatar";
 import type { OwnedAnimal } from "@/lib/animals";
 
 export default function OwnedAnimalCard({ animal, variant = "tile" }: { animal: OwnedAnimal; variant?: "tile" | "row" }) {
   const status =
-    animal.status.type === "vaccination" ? <StatusPill status={animal.status.value} /> : <VerificationBadge status={animal.status.verified ? "verified" : "pending"} />;
+    animal.status.type === "vaccination" ? <StatusPill status={animal.status.value} /> : null;
 
   if (variant === "row") {
     return (

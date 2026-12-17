@@ -14,16 +14,6 @@ import { HasuraError, asBackend } from "@/server/hasura";
 import { canBuy, type Session } from "@/server/session";
 import type { GatewayRefund } from "@/lib/finance";
 
-/**
- * Taking money in, giving it back, and paying wallets out, through the AzamPay gateway (cards, and mobile money normally)
- * and the PawaPay gateway (the backup for MTN and Airtel mobile money, and the only way to take Airtel).
- *
- * The rule that holds everything together: nothing is ever marked paid because the browser or a webhook said so.
- * Every result is checked by asking the gateway directly from the server, and the amount must match.
- * Applying a paid attempt to an order or a booking happens once, inside one database transaction.
- * A payment stays with the gateway that took it: it is checked, refunded and paid out through that same one.
- */
-
 interface AttemptRow {
   id: string;
   purpose: "order" | "vet_booking";

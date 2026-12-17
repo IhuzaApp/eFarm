@@ -1,14 +1,8 @@
-import { Suspense } from "react";
-import SellerDocumentsReview from "@/components/admin/SellerDocumentsReview";
 import SellersView from "@/components/admin/SellersView";
+import { listSellersForAdmin } from "@/server/dal/adminData";
+import { requireSession } from "@/server/session";
 
-export default function AdminSellersPage() {
-  return (
-    <>
-      <SellersView />
-      <Suspense fallback={null}>
-        <SellerDocumentsReview />
-      </Suspense>
-    </>
-  );
+export default async function AdminSellersPage() {
+  const session = await requireSession("admin");
+  return <SellersView sellers={await listSellersForAdmin(session)} />;
 }

@@ -1,5 +1,5 @@
 import "server-only";
-import { registerAnimalSchema, type RegisterAnimalResult } from "@/lib/animal-form";
+import { registerAnimalSchema, salePriceSchema, type RegisterAnimalResult } from "@/lib/animal-form";
 import { asBackend, HasuraError } from "@/server/hasura";
 import { generateIdentifier } from "@/server/identifiers";
 import type { Session } from "@/server/session";
@@ -13,7 +13,7 @@ export type RegisterMode = "personal" | "seller";
  * Registers an animal for the signed-in person.
  * - `personal`: the person's own pet or animal. Allowed for buyers and sellers (a seller is a buyer too). Never for sale.
  * - `seller`: an animal kept under the seller profile. Only sellers, and only these can be offered for sale.
- * A new registration always starts unverified, so an admin looks at it (and its photos) before it is trusted.
+ * A registration for sale starts as pending, so an admin looks at it (and its photos) and then it goes live in the marketplace. Animals that are not for sale need no check.
  * If an ID tag is wanted, the number is generated here. The database guarantees no two animals share one.
  */
 export const registerAnimal = async (session: Session | null, raw: unknown, mode: RegisterMode): Promise<RegisterAnimalResult> => {
@@ -54,6 +54,8 @@ export const registerAnimal = async (session: Session | null, raw: unknown, mode
   if (lookup.animals_aggregate.aggregate.count >= MAX_ANIMALS_PER_OWNER) return { ok: false, message: `You can register up to ${MAX_ANIMALS_PER_OWNER} animals or groups.` };
 
   const status = sellerId && v.forSale ? "for_sale" : "not_for_sale";
+  // Only animals that will be sold are checked by eFarm.
+  const verification = status === "for_sale" ? "pending" : "not_required";
   const group = v.quantity > 1;
   const record = {
     data: [{
@@ -88,7 +90,8 @@ export const registerAnimal = async (session: Session | null, raw: unknown, mode
             identifier_value: identifier,
             city: lookup.users_by_pk?.city ?? null,
             district: lookup.users_by_pk?.district ?? null,
-            verification_status: "pending",
+            verification_status: verification,
+            asking_price: status === "for_sale" ? Number(v.askingPrice) : null,
             animal_records: record,
           },
         },
@@ -100,4 +103,38 @@ export const registerAnimal = async (session: Session | null, raw: unknown, mode
     }
   }
   return { ok: false, message: "We could not issue a unique ID number just now. Please try again." };
+};
+
+export type SaleChangeResult = { ok: true } | { ok: false; message: string };
+
+/** A seller offers one of their private animals for sale. It then waits for eFarm to approve it before it appears in the marketplace. */
+export const offerAnimalForSale = async (session: Session | null, publicId: string, rawPrice: unknown): Promise<SaleChangeResult> => {
+  if (!session || session.role !== "seller" || !session.sellerId) return { ok: false, message: "Only sellers can offer animals for sale." };
+  const price = salePriceSchema.safeParse(rawPrice);
+  if (!price.success) return { ok: false, message: price.error.issues[0].message };
+  const result = await asBackend<{ update_animals: { affected_rows: number } }>(
+    `mutation($id: String!, $seller: uuid!, $price: numeric!) {
+      update_animals(
+        where: { public_id: { _eq: $id }, owner_seller_id: { _eq: $seller }, status: { _eq: "not_for_sale" }, quantity: { _gte: 1 } }
+        _set: { status: "for_sale", verification_status: "pending", asking_price: $price }
+      ) { affected_rows }
+    }`,
+    { id: publicId, seller: session.sellerId, price: Number(price.data) },
+  );
+  return result.update_animals.affected_rows > 0 ? { ok: true } : { ok: false, message: "This animal can't be offered for sale." };
+};
+
+/** A seller takes an animal back off the sale list. Only while it is waiting or was turned down: a live listing is not touched here. */
+export const withdrawAnimalFromSale = async (session: Session | null, publicId: string): Promise<SaleChangeResult> => {
+  if (!session || session.role !== "seller" || !session.sellerId) return { ok: false, message: "Only sellers can change a sale." };
+  const result = await asBackend<{ update_animals: { affected_rows: number } }>(
+    `mutation($id: String!, $seller: uuid!) {
+      update_animals(
+        where: { public_id: { _eq: $id }, owner_seller_id: { _eq: $seller }, status: { _eq: "for_sale" }, verification_status: { _in: ["pending", "rejected"] } }
+        _set: { status: "not_for_sale", verification_status: "not_required", asking_price: null }
+      ) { affected_rows }
+    }`,
+    { id: publicId, seller: session.sellerId },
+  );
+  return result.update_animals.affected_rows > 0 ? { ok: true } : { ok: false, message: "This animal can't be taken off sale here." };
 };

@@ -14,8 +14,12 @@ export const registerAnimalSchema = z.object({
   quantity: z.number("Enter how many").int("Use a whole number").min(1, "At least 1").max(10000, "At most 10,000"),
   identifierKind: z.union([z.enum(identifierKinds), z.literal("")]),
   forSale: z.boolean(),
+  /** Price in RWF for one animal. Only needed when the animal is offered for sale. */
+  askingPrice: z.string().trim().regex(/^\d{0,9}$/, "Enter the price as a whole number"),
   note: z.string().trim().max(200, "Keep the note under 200 characters"),
-});
+}).refine((v) => !v.forSale || Number(v.askingPrice) >= 1, { path: ["askingPrice"], message: "Enter the price you are asking" });
+
+export const salePriceSchema = z.string().trim().regex(/^\d{1,9}$/, "Enter the price as a whole number").refine((p) => Number(p) >= 1, "Enter the price you are asking");
 
 export type RegisterAnimalValues = z.infer<typeof registerAnimalSchema>;
 

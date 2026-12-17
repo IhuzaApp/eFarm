@@ -82,5 +82,5 @@ body {
 
 /* Room for the fixed bottom tab bar and the phone's home indicator. */
 .pb-tabbar {
-  padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom));
 }

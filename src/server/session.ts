@@ -10,8 +10,8 @@ import { asBackend, type Actor, type HasuraRole } from "@/server/hasura";
  * Who is signed in. The session is a signed, HttpOnly cookie, and every request re-checks the user in the
  * database, so a suspended account stops working immediately.
  *
- * Sign-in itself is a demo for now (see app/actions/auth.ts). When real authentication such as Auth.js or an SSO
- * provider is added, only `createSession` has to change: everything else reads the session through `getSession`.
+ * Sign-in checks the email and password against the database (see app/actions/auth.ts). If Auth.js or an SSO
+ * provider is added later, only `createSession` has to change: everything else reads the session through `getSession`.
  */
 export type AppRole = "buyer" | "seller" | "vet" | "admin";
 

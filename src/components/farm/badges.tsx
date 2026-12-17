@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleDashed, Clock, Hourglass, ShieldAlert, XCircle } from "lucide-react";
+import { CheckCircle2, CircleDashed, Clock, Hourglass, XCircle } from "lucide-react";
 import { formatDateRange, stockTotal, verificationLabels } from "@/lib/farm";
 import { cn } from "@/lib/utils";
 import type { FarmListing, ListingType, VerificationStatus } from "@/types/farm";
@@ -56,13 +56,4 @@ export function AvailabilityBadge({ listing, className }: { listing: FarmListing
   }
 
   return <span className={cn("inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold", tone, className)}>{label}</span>;
-}
-
-export function SampleDataNote({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="flex items-start gap-2 rounded-2xl bg-amber-50 text-amber-800 px-4 py-3 text-sm">
-      <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />
-      <span>{children}</span>
-    </p>
-  );
 }

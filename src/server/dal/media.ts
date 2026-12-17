@@ -13,6 +13,7 @@ import type { Session } from "@/server/session";
  * - Photos of an animal that is verified and for sale or adoption (or has an active listing) are public. Otherwise only the owner, admins and vets who looked the animal up.
  * - Vaccination cards, certificates and medical documents: the owner, admins, and vets who looked the animal up.
  * - A seller's verification documents: that seller and admins.
+ * - Identity files (ID or passport, selfie, vet certificate) given at sign-up: only that person and admins.
  */
 
 const uuid = z.string().uuid();
@@ -124,9 +125,10 @@ interface MediaRow {
   uploaded_by_user_id: string | null;
   animal: AnimalAccess | null;
   seller: { user_id: string } | null;
+  user_id: string | null;
 }
 
-const mediaFields = `id kind bucket path content_type original_name uploaded_by_user_id animal { ${animalAccessFields} } seller { user_id }`;
+const mediaFields = `id kind bucket path content_type original_name uploaded_by_user_id user_id animal { ${animalAccessFields} } seller { user_id }`;
 
 /** The stream and type for one file, when this viewer may see it. */
 export const openMedia = async (session: Session | null, id: string): Promise<{ body: ReadableStream<Uint8Array>; type: string; name: string; isPublic: boolean } | null> => {
@@ -141,7 +143,7 @@ export const openMedia = async (session: Session | null, id: string): Promise<{ 
     allowed = await canSeeAnimalMedia(session, m.animal, m.kind);
     isPublic = m.kind === "animal_photo" && isListed(m.animal);
   } else {
-    allowed = !!session && (session.role === "admin" || m.seller?.user_id === session.userId);
+    allowed = !!session && (session.role === "admin" || m.seller?.user_id === session.userId || m.user_id === session.userId);
   }
   if (!allowed) return null;
 
@@ -155,7 +157,8 @@ export const deleteMedia = async (session: Session | null, id: string): Promise<
   const m = data.media_files_by_pk;
   if (!m) return false;
   const mine = m.uploaded_by_user_id === session.userId;
-  const allowed = m.animal ? mine || isOwner(session, m.animal) : m.seller?.user_id === session.userId;
+  // Identity files given at sign-up are evidence for the check, so nobody can remove them afterwards.
+  const allowed = m.user_id ? false : m.animal ? mine || isOwner(session, m.animal) : m.seller?.user_id === session.userId;
   if (!allowed) return false;
   // Remove the row first so the file is never shown again, then the stored object.
   await asBackend(`mutation($id: uuid!) { delete_media_files_by_pk(id: $id) { id } }`, { id });
@@ -266,4 +269,103 @@ export const listMyAnimalPhotos = async (
     id: a.public_id, name: a.name, categoryId: a.category.slug, breed: a.breed ?? "", quantity: a.quantity, status: a.status, verification: a.verification_status,
     items: a.media_files.map((r) => toItem(session, r, true)),
   }));
+};
+
+/* ---------- Identity checks at sign-up ---------- */
+
+export type IdentityKind = "identity_document" | "selfie" | "vet_certificate";
+export interface IdentityUpload {
+  kind: IdentityKind;
+  file: File;
+}
+
+/** The kinds that must be pictures, because they are looked at as faces and cards. */
+const imageOnly: IdentityKind[] = ["identity_document", "selfie"];
+
+/** Checks the files before an account is made. Returns the problem for the first bad one, or nothing. */
+export const checkIdentityFiles = async (uploads: IdentityUpload[]): Promise<{ kind: IdentityKind; message: string } | undefined> => {
+  for (const { kind, file } of uploads) {
+    if (file.size === 0) return { kind, message: "Add this file." };
+    if (file.size > maxBytesFor(kind)) return { kind, message: "That file is too large. Use one under 10 MB." };
+    const type = detectType(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+    if (!type || (imageOnly.includes(kind) && type === "application/pdf")) {
+      return { kind, message: imageOnly.includes(kind) ? "Use a JPG, PNG or WebP photo." : "Use a JPG, PNG, WebP or PDF file." };
+    }
+  }
+  return undefined;
+};
+
+/** Stores the sign-up files for one new user. If any step fails, nothing is left behind and false is returned. */
+export const saveIdentityFiles = async (userId: string, uploads: IdentityUpload[]): Promise<boolean> => {
+  const stored: { bucket: string; path: string }[] = [];
+  try {
+    for (const { kind, file } of uploads) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const type = detectType(bytes);
+      if (!type) throw new Error("bad type");
+      const bucket = bucketFor(kind);
+      const path = `users/${userId}/${randomUUID()}.${extensionOf(type)}`;
+      if (!(await putObject(bucket, path, bytes, type))) throw new Error("storage");
+      stored.push({ bucket, path });
+      const originalName = kind === "selfie" ? "selfie.jpg" : file.name.replace(/[\u0000-\u001f\\/]/g, "").slice(0, 120) || "file";
+      await asBackend(
+        `mutation($o: media_files_insert_input!) { insert_media_files_one(object: $o) { id } }`,
+        { o: { kind, bucket, path, content_type: type, size_bytes: bytes.length, original_name: originalName, user_id: userId, uploaded_by_user_id: userId } },
+      );
+    }
+    return true;
+  } catch {
+    for (const s of stored) await removeObject(s.bucket, s.path);
+    return false;
+  }
+};
+
+export interface IdentitySubmission {
+  userId: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  role: "seller" | "vet";
+  status: string;
+  idType?: "national_id" | "passport";
+  idNumber?: string;
+  submitted: string;
+  items: MediaItem[];
+}
+
+/** For admins: who has sent an ID, a selfie and (for vets) a certificate, with the files, so they can be compared before approving. */
+export const listIdentitySubmissions = async (session: Session, role: "seller" | "vet"): Promise<IdentitySubmission[]> => {
+  if (session.role !== "admin") return [];
+  const data = await asBackend<{ users: { id: string; full_name: string; email: string; phone: string | null; role: string; status: string; created_at: string; media_files: ListedRow[] }[] }>(
+    `query($r: String!) { users(where: { role: { _eq: $r }, media_files: { kind: { _in: ["identity_document", "selfie", "vet_certificate"] } } }, order_by: { created_at: desc }) {
+        id full_name email phone role status created_at
+        media_files(where: { kind: { _in: ["identity_document", "selfie", "vet_certificate"] } }, order_by: { created_at: asc }) { ${listedFields} }
+    } }`,
+    { r: role === "vet" ? "veterinarian" : "seller" },
+  );
+  const ids = data.users.map((u) => u.id);
+  const checks = ids.length
+    ? await asBackend<{ identity_checks: { user_id: string; id_type: "national_id" | "passport"; id_number: string }[] }>(
+        `query($ids: [uuid!]!) { identity_checks(where: { user_id: { _in: $ids } }) { user_id id_type id_number } }`,
+        { ids },
+      )
+    : { identity_checks: [] };
+  const byUser = new Map(checks.identity_checks.map((c) => [c.user_id, c]));
+  return data.users.map((u) => ({
+    userId: u.id, name: u.full_name, email: u.email, phone: u.phone, role, status: u.status, submitted: u.created_at,
+    idType: byUser.get(u.id)?.id_type, idNumber: byUser.get(u.id)?.id_number,
+    items: u.media_files.map((r) => toItem(session, r, false)),
+  }));
+};
+
+/** For admins: one person's identity files (ID, selfie, certificate) and, for a seller, the verification documents they uploaded. */
+export const listPersonFiles = async (session: Session, userId: string, sellerId?: string): Promise<MediaItem[]> => {
+  if (session.role !== "admin") return [];
+  const clauses: Record<string, unknown>[] = [{ user_id: { _eq: userId }, kind: { _in: ["identity_document", "selfie", "vet_certificate"] } }];
+  if (sellerId) clauses.push({ seller_id: { _eq: sellerId }, kind: { _eq: "seller_document" } });
+  const data = await asBackend<{ media_files: ListedRow[] }>(
+    `query($where: media_files_bool_exp!) { media_files(where: $where, order_by: { created_at: asc }) { ${listedFields} } }`,
+    { where: { _or: clauses } },
+  );
+  return data.media_files.map((r) => toItem(session, r, false));
 };

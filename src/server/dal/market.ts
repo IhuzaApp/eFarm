@@ -52,6 +52,7 @@ interface ListingRow {
   review_count: number;
   is_featured: boolean;
   listed_on: string;
+  created_at: string;
   status: string;
   seller: { id: string; name: string; verification_status: string; rating: number | null; city: string | null; district: string | null; about: string | null };
   category: { slug: string; category_group: "pet" | "farm" };
@@ -69,7 +70,7 @@ interface ListingRow {
 const listingFields = `
   id title breed description age_text gender purpose listing_type use_case unit_price min_order stock_available stock_reserved stock_sold
   expected_kind expected_date expected_latest_date availability expected_quantity preordered_quantity deposit_percent
-  health_status location district rating review_count is_featured listed_on status
+  health_status location district rating review_count is_featured listed_on created_at status
   seller { id name verification_status rating city district about }
   category { slug category_group }
   animal {
@@ -194,7 +195,7 @@ const toFarmListing = (l: ListingRow): FarmListing => {
 };
 
 const toItem = (l: ListingRow): MarketItem =>
-  l.category.category_group === "pet" ? { kind: "pet", id: l.id, pet: toPet(l) } : { kind: "farm", id: l.id, listing: toFarmListing(l) };
+  l.category.category_group === "pet" ? { kind: "pet", id: l.id, pet: toPet(l), listedAt: l.created_at } : { kind: "farm", id: l.id, listing: toFarmListing(l), listedAt: l.created_at };
 
 /* ---------- Reading ---------- */
 
@@ -209,9 +210,10 @@ const withPhotos = async (rows: ListingRow[]): Promise<ListingRow[]> => {
 export const getMarketItems = async (): Promise<MarketItem[]> => {
   const data = await asRole<{ listings: ListingRow[] }>(
     publicActor,
-    `{ listings(order_by: [{ listed_on: desc }, { title: asc }]) { ${listingFields} } }`,
+    `{ listings(order_by: [{ created_at: desc }, { title: asc }]) { ${listingFields} } }`,
   );
-  return (await withPhotos(data.listings)).map(toItem);
+  // A listing in a category the admin switched off is hidden, so its category comes back empty.
+  return (await withPhotos(data.listings.filter((l) => l.category && l.seller))).map(toItem);
 };
 
 /** One listing by its ID, or null when it does not exist or is not public. */
@@ -222,7 +224,7 @@ export const getMarketItem = async (id: string, kind: "pet" | "farm"): Promise<M
     `query($id: uuid!) { listings_by_pk(id: $id) { ${listingFields} } }`,
     { id },
   );
-  const row = data.listings_by_pk ? (await withPhotos([data.listings_by_pk]))[0] : null;
+  const row = data.listings_by_pk?.category && data.listings_by_pk.seller ? (await withPhotos([data.listings_by_pk]))[0] : null;
   const item = row ? toItem(row) : null;
   return item && item.kind === kind ? item : null;
 };

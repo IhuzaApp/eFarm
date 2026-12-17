@@ -22,7 +22,7 @@ const tables = [
   "animal_quantity_changes", "appointments", "animal_access_log", "listings", "listing_images",
   "listing_delivery_options", "favorites", "orders", "escrow_payments", "wallet_transactions", "payouts",
   "animal_ownership_history", "audit_log",   "vet_services", "vet_bookings", "password_reset_tokens", "media_files",
-  "payment_attempts", "payment_events", "gateway_settings", "gateway_health", "gateway_checks", "platform_settings",
+  "payment_attempts", "payment_events", "gateway_settings", "gateway_health", "gateway_checks", "platform_settings", "identity_checks",
 ];
 const views = ["seller_wallet_balances"];
 

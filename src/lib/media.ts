@@ -1,6 +1,6 @@
 /** Shared by the server and the upload forms: which files are accepted, and how they are labelled. */
 
-export type MediaKind = "animal_photo" | "vaccination_card" | "certificate" | "medical_document" | "seller_document";
+export type MediaKind = "animal_photo" | "vaccination_card" | "certificate" | "medical_document" | "seller_document" | "identity_document" | "selfie" | "vet_certificate";
 
 export const mediaKindLabel: Record<MediaKind, string> = {
   animal_photo: "Photo",
@@ -8,6 +8,9 @@ export const mediaKindLabel: Record<MediaKind, string> = {
   certificate: "Certificate",
   medical_document: "Medical document",
   seller_document: "Verification document",
+  identity_document: "ID or passport",
+  selfie: "Selfie",
+  vet_certificate: "Veterinary certificate",
 };
 
 export const photoBucket = "animal-photos";
@@ -21,7 +24,7 @@ export const maxBytesFor = (kind: MediaKind) => (kind === "animal_photo" ? PHOTO
 
 /** How many of each kind one animal (or seller) may hold, so storage cannot be filled up. */
 export const MAX_PER_TARGET: Record<MediaKind, number> = {
-  animal_photo: 8, vaccination_card: 10, certificate: 10, medical_document: 20, seller_document: 10,
+  animal_photo: 8, vaccination_card: 10, certificate: 10, medical_document: 20, seller_document: 10, identity_document: 2, selfie: 2, vet_certificate: 3,
 };
 
 export type DetectedType = "image/jpeg" | "image/png" | "image/webp" | "application/pdf";

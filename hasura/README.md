@@ -17,9 +17,10 @@ Set these in `.env` (never commit it, it is git-ignored). They are read only on 
 
 ```
 npm run hasura:apply            create or update tables, functions, relationships and role permissions
-npm run hasura:seed             load the sample data (safe to repeat, adds nothing twice)
-npm run hasura:seed -- --reset  empty the eFarm tables and load the sample data again
+npm run hasura:user             create an account (see Accounts and sign-in)
 ```
+
+There is no sample data loader any more: every page reads real rows, so the app starts empty and fills as people register.
 
 Schema changes go in a new numbered file in `hasura/migrations`. Each file is applied in order and written to be safe to run again.
 The database also holds tables from another project. Nothing here touches them.
@@ -55,7 +56,6 @@ npm run hasura:user -- --email you@example.com --name "Your Name"
 ```
 
   It asks for the password without showing it (or reads `NEW_USER_PASSWORD` for scripts).
-  The sample accounts from the seed have no password, so they cannot sign in until you set one this way.
 
 To use Auth.js or an SSO provider instead, replace `authenticate` and `createSession`. Everything else reads `getSession()`.
 
@@ -212,10 +212,34 @@ and a vet side to `wallet_transactions`.
 - The upgrade (`src/server/dal/seller-upgrade.ts`) creates the seller profile (pending verification) and changes the role in one request, saves the terms version and time
   (migration `013_seller_terms.sql`), and re-issues the sign-in cookie. There is no way back to buyer, and vets and admins can't become sellers.
 - New seller sign-ups accept the same terms on the register form.
+
+### Identity check at sign-up (sellers and vets)
+
+- `/register` is a stepped form. Buyers: You, Password. Sellers: You, Business, Documents, Selfie, Password. Vets: You, Practice, Documents (ID or passport plus veterinary certificate), Selfie, Password.
+- The selfie is taken with the live camera inside a circle (`SelfieCapture`), with a brightness check and, where the browser has `FaceDetector`, a face check. A phone camera-app
+  fallback appears only when the camera cannot open. Pictures are shrunk in the browser (`src/lib/image.ts`) and the server-action body limit is 12 MB (`next.config.ts`).
+- Files are stored in the private documents bucket under `users/<id>/` as `media_files` of kind `identity_document`, `selfie` and `vet_certificate` (migration `019_identity_checks.sql`).
+  The ID type and number are in `identity_checks`. If saving fails the new account is deleted again, so nobody is left half-registered.
+- Admins compare them at **Admin → Veterinarians** and **Admin → Sellers** ("Identity checks"). Vets still cannot sign in until approved; sellers sign in at once, and listings go live after verification.
+- This is a human check. There is no liveness test or automatic face matching. The camera needs https or localhost.
 - A seller keeps the buyer side: `/dashboard` (own pets, purchases, vet visits) works for sellers too, using the buyer database role (`personalActorOf`). A buyer who opens a
   seller page is sent to `/sell`. The seller dashboard now shows the seller's real wallet, orders and animals.
 
+## Admin console
+
+Every admin page reads and writes the database. There is no sample data and no "demo console" notice any more.
+
+- **Sellers, Users, Listings, Health records, Categories** (`src/server/dal/adminData.ts`, actions in `src/app/actions/adminData.ts`): each action checks the caller is an admin, changes the
+  row, writes an `audit_log` entry and refreshes the pages. A refused action shows its reason under the row. Suspending a seller flags their live listings. Admins can't change their own
+  account or another admin's. Switching a category off hides its listings from the marketplace and stops new animals being registered in it.
+- **Audit log** shows only what the server wrote. **Overview** queue, charts and the sidebar counts come from the database too (`getAdminStats`, `adminWaiting`).
+
 ## Account settings and registering animals
+
+- **Only animals for sale are verified.** A private record or personal pet is `not_required` (no "pending" badge, nothing for admin to do). An animal a seller offers for sale
+  (at registration, or later with "Offer for sale" and a price on **My animals**) is `pending` until an admin verifies it at **Admin → Animals** (or the overview queue).
+  Verifying it creates an active listing (`animals.asking_price` becomes the unit price, migration `020_animal_sale_review.sql`), so it shows in Explore, on the home page and can be
+  saved to favourites. The seller must be verified first. Rejecting or reopening takes the listing off. A seller can take a pending or rejected animal off sale.
 
 - **Settings** (`/dashboard/settings` for owners, `/seller/settings` for sellers) load the signed-in user's own account (name, phone, country, city, district, and for sellers the
   business name, kind and about text) and save them through `src/server/dal/profile.ts`. The user is always the session's user. Email is shown but can't be changed here.

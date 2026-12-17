@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, RotateCcw, TriangleAlert, X } from "lucide-react";
@@ -13,7 +13,7 @@ import type { AnimalStatus, AnimalSummary, AnimalVerification } from "@/types/re
 type Filter = "All" | "Needs verifying" | "For sale" | "Not for sale" | "Groups";
 const filters: Filter[] = ["All", "Needs verifying", "For sale", "Not for sale", "Groups"];
 
-const verificationTone: Record<AnimalVerification, Tone> = { Pending: "warning", Verified: "success", Rejected: "danger" };
+const verificationTone: Record<AnimalVerification, Tone> = { "Not required": "neutral", Pending: "warning", Verified: "success", Rejected: "danger" };
 const statusTone: Record<AnimalStatus, Tone> = { "Not for sale": "neutral", "For sale": "success", Adoption: "info", Upcoming: "indigo", Reserved: "warning", Sold: "neutral" };
 
 const matches = (a: AnimalSummary, f: Filter): boolean => {
@@ -31,16 +31,16 @@ export default function AdminAnimalsView({ animals }: { animals: AnimalSummary[]
   const [pending, startTransition] = useTransition();
   const [filter, setFilter] = useState<Filter>("All");
   const [search, setSearch] = useState("");
-  const [error, setError] = useState<string | undefined>();
+  const [problem, setProblem] = useState<{ id: string; message: string } | undefined>();
 
   const q = search.trim().toLowerCase();
   const rows = animals.filter((a) => matches(a, filter) && (!q || `${a.id} ${a.name} ${a.breed} ${a.owner} ${a.identifierValue ?? ""}`.toLowerCase().includes(q)));
 
   const act = (a: AnimalSummary, status: "pending" | "verified" | "rejected") => {
-    setError(undefined);
+    setProblem(undefined);
     startTransition(async () => {
       const done = await setAnimalVerificationAction(a.id, status);
-      if (!done) setError(`${a.id} could not be updated.`);
+      if (!done.ok) setProblem({ id: a.id, message: done.message });
       router.refresh();
     });
   };
@@ -48,8 +48,6 @@ export default function AdminAnimalsView({ animals }: { animals: AnimalSummary[]
   return (
     <>
       <AdminPageHeader title="Animals" description="Every pet, animal and group on the platform has a permanent ID, whether it is for sale, owned or only registered. Search by ID to trace one." />
-
-      {error && <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-4 py-2 text-sm text-rose-700">{error}</p>}
 
       <Panel
         flush
@@ -77,10 +75,11 @@ export default function AdminAnimalsView({ animals }: { animals: AnimalSummary[]
             <tbody>
               {rows.length === 0 && <EmptyRow colSpan={7}>No animals match this view.</EmptyRow>}
               {rows.map((a) => {
-                // Registrations by owners can be reviewed. Animals listed by sellers are checked through their listings.
-                const reviewable = a.ownerType === "user";
+                // Only animals offered for sale are checked. Verifying a seller's animal puts it in the marketplace.
+                const reviewable = a.status !== "Not for sale";
                 return (
-                  <tr key={a.id} className={tableClass.row}>
+                  <Fragment key={a.id}>
+                  <tr className={tableClass.row}>
                     <td className={tableClass.td}>
                       <Link href={`/admin/animals/${a.id}`} className="font-mono text-xs font-semibold text-slate-900 underline-offset-2 hover:underline">{a.id}</Link>
                     </td>
@@ -104,6 +103,14 @@ export default function AdminAnimalsView({ animals }: { animals: AnimalSummary[]
                       </div>
                     </td>
                   </tr>
+                  {problem?.id === a.id && (
+                    <tr>
+                      <td colSpan={7} className="bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                        <p role="alert">{problem.message}{problem.message.includes("seller first") && <> <Link href="/admin/sellers" className="font-semibold underline">Open sellers</Link></>}</p>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 );
               })}
             </tbody>

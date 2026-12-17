@@ -1,5 +1,4 @@
-import { farmListings } from "@/data/farm";
-import { mockPets, type Pet } from "@/data/mockPets";
+import type { Pet } from "@/data/mockPets";
 import type { AnimalCategoryId } from "@/data/categories";
 import { daysUntil, unitPriceOf } from "@/lib/farm";
 import type { FarmListing } from "@/types/farm";
@@ -9,16 +8,11 @@ import type { FarmListing } from "@/types/farm";
  * Each item still links to its own detail page, which keeps its own checkout flow.
  */
 export type MarketItem =
-  | { kind: "pet"; id: string; pet: Pet }
-  | { kind: "farm"; id: string; listing: FarmListing };
+  | { kind: "pet"; id: string; pet: Pet; listedAt: string }
+  | { kind: "farm"; id: string; listing: FarmListing; listedAt: string };
 
 /** How the animal is offered. Pets and single farm animals are both "sale". */
 export type MarketType = "sale" | "adoption" | "batch" | "upcoming";
-
-export const marketItems: MarketItem[] = [
-  ...mockPets.map((pet): MarketItem => ({ kind: "pet", id: pet.id, pet })),
-  ...farmListings.map((listing): MarketItem => ({ kind: "farm", id: listing.id, listing })),
-];
 
 export const itemKey = (i: MarketItem): string => `${i.kind}-${i.id}`;
 
@@ -59,6 +53,9 @@ export const interleave = <T,>(a: T[], b: T[]): T[] => {
 };
 
 export const byRatingDesc = (a: MarketItem, b: MarketItem): number => ratingOf(b) - ratingOf(a);
+
+/** Most recently added first. */
+export const byNewest = (a: MarketItem, b: MarketItem): number => b.listedAt.localeCompare(a.listedAt);
 
 /** Query-string values used by older links, mapped to the unified types. */
 export const parseMarketType = (value: string | null): MarketType | "all" => {

@@ -1,11 +1,10 @@
-import { accountChecks, adminHealthRecords, adminListings, adminSellers, adminUsers } from "@/data/admin";
 import type { PayoutRow } from "@/lib/finance";
 import { getAnimalCategory } from "@/data/categories";
 import { MAX_CODE_ATTEMPTS, sellerPayout } from "@/lib/escrow";
 import { daysUntil, formatDate } from "@/lib/farm";
-import { marketItems } from "@/lib/market";
 import { formatMoney } from "@/lib/utils";
 import type { HeldPayment } from "@/types/orders";
+import type { AdminListingRow, AdminRecordRow, AdminSellerRow } from "@/types/adminData";
 import type { AnimalSummary, VetSummary } from "@/types/registry";
 
 /**
@@ -15,15 +14,16 @@ import type { AnimalSummary, VetSummary } from "@/types/registry";
  * - Animal: newly registered animals that need verifying, and new listings to review
  * - Account: new user, seller and veterinarian accounts that need verifying
  *
- * Payments, payouts, animal registrations and veterinarians come from the database. The rest still runs on sample data.
+ * Everything here comes from the database, and every action goes through a server action that checks the admin and writes the audit log.
  */
 export type QueueKind = "Payment" | "Animal" | "Account" | "Health record" | "Payout";
 export type QueueTone = "success" | "warning" | "danger" | "info" | "neutral";
 
-/** Actions that change the database go through a server action named here. The rest are stored as session decisions. */
+/** Every action goes through a server action named here. */
 export type QueueHandler =
   | "release-payment" | "refund-payment" | "approve-payout" | "reject-payout"
-  | "verify-animal" | "reject-animal" | "approve-vet" | "reject-vet";
+  | "verify-animal" | "reject-animal" | "approve-vet" | "reject-vet"
+  | "verify-seller" | "reject-seller" | "approve-listing" | "remove-listing" | "verify-record" | "reject-record";
 
 /** Handlers that move money or approve it. The admin has to confirm these with their password. */
 export const passwordHandlers: QueueHandler[] = ["release-payment", "refund-payment", "approve-payout", "reject-payout"];
@@ -65,9 +65,6 @@ export const queueKinds: QueueKind[] = ["Payment", "Animal", "Account", "Health 
 
 const waiting = (iso: string): number => Math.max(0, -daysUntil(iso.slice(0, 10)));
 
-const listingCount = (name: string): number =>
-  marketItems.filter((i) => (i.kind === "pet" ? i.pet.seller.name : i.listing.farm.name) === name).length;
-
 /* ---------- Items built from database rows ---------- */
 
 export const paymentQueueItems = (escrows: HeldPayment[], sellerFeePct = 5): QueueItem[] =>
@@ -106,22 +103,22 @@ export const payoutQueueItems = (payouts: PayoutRow[]): QueueItem[] =>
       ],
     }));
 
-/** Registrations by owners that are waiting for an admin to verify the animal. */
+/** Animals offered for sale that are waiting for an admin to verify them. Verifying one puts it in the marketplace. */
 export const animalQueueItems = (animals: AnimalSummary[]): QueueItem[] =>
   animals
-    .filter((a) => a.ownerType === "user" && a.verification === "Pending")
+    .filter((a) => a.verification === "Pending" && a.status === "For sale")
     .map((a): QueueItem => ({
-      key: `animal:${a.id}`, kind: "Animal", title: a.name, subtitle: `${a.breed} · ${a.owner}`, request: "New animal registration",
+      key: `animal:${a.id}`, kind: "Animal", title: a.name, subtitle: `${a.breed} · ${a.owner}`, request: "Animal offered for sale",
       chip: { label: "Verify", tone: "warning" }, stat: a.quantity > 1 ? `${a.quantity.toLocaleString("en-US")} animals` : (a.identifierKind ?? "Animal"),
       alert: a.note, waitingDays: 0,
       details: [
-        ["Animal ID", a.id], ["Animal", `${getAnimalCategory(a.categoryId)?.name ?? "Animal"}, ${a.breed}`], ["Owner", a.owner],
+        ["Animal ID", a.id], ["Animal", `${getAnimalCategory(a.categoryId)?.name ?? "Animal"}, ${a.breed}`], ["Seller", a.owner],
         [a.identifierKind ?? "Identifier", a.identifierValue ?? "None"], ["Quantity", a.quantity.toLocaleString("en-US")],
       ],
       documents: [], decisionKey: `animal:${a.id}`, area: "Animals", href: `/admin/animals/${a.id}`, refId: a.id,
       actions: [
-        { label: "Verify registration", tone: "approve", value: "Verified", action: "Verified animal registration", handler: "verify-animal" },
-        { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected animal registration", handler: "reject-animal" },
+        { label: "Verify and list", tone: "approve", value: "Verified", action: "Verified animal for sale", handler: "verify-animal" },
+        { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected animal for sale", handler: "reject-animal" },
       ],
     }));
 
@@ -142,73 +139,50 @@ export const vetQueueItems = (vets: VetSummary[]): QueueItem[] =>
       ],
     }));
 
-/* ---------- Items still built from sample data ---------- */
+export const sellerQueueItems = (sellers: AdminSellerRow[]): QueueItem[] =>
+  sellers
+    .filter((s) => s.status === "pending")
+    .map((s): QueueItem => ({
+      key: `seller:${s.id}`, kind: "Account", title: s.name, subtitle: `${s.kind} · ${s.city || "No city"}`, request: "Seller verification",
+      chip: { label: "Pending", tone: "warning" }, stat: "Seller", waitingDays: waiting(s.submitted),
+      details: [["Type", s.kind], ["Email", s.email], ["City", s.city || "Not given"], ["Joined", formatDate(s.submitted.slice(0, 10))], ["Current listings", String(s.listings)]],
+      documents: [], decisionKey: `seller:${s.id}`, area: "Sellers", href: "/admin/sellers", refId: s.id,
+      actions: [
+        { label: "Verify seller", tone: "approve", value: "Verified", action: "Verified seller", handler: "verify-seller" },
+        { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected seller", handler: "reject-seller" },
+      ],
+    }));
 
-/** Everything still waiting for an admin, oldest first. `fromDatabase` are the items built from database rows. */
-export const buildQueue = (decisions: Record<string, string>, fromDatabase: QueueItem[] = []): QueueItem[] => {
-  const items: QueueItem[] = [...fromDatabase];
-
-  // New listings to review
-  for (const l of adminListings) {
-    const status = decisions[`listing:${l.id}`] ?? l.status;
-    if (status !== "Pending review" && status !== "Flagged") continue;
-    items.push({
-      key: `listing:${l.id}`, kind: "Animal", title: l.title, subtitle: `${l.typeLabel} · ${l.seller}`, request: "New listing review",
-      chip: status === "Flagged" ? { label: "Flagged", tone: "danger" } : { label: "Review", tone: "warning" }, stat: l.price,
+export const listingQueueItems = (listings: AdminListingRow[]): QueueItem[] =>
+  listings
+    .filter((l) => l.status === "pending_review" || l.status === "flagged")
+    .map((l): QueueItem => ({
+      key: `listing:${l.id}`, kind: "Animal", title: l.title, subtitle: `${l.typeLabel} · ${l.seller}`, request: l.status === "flagged" ? "Flagged listing" : "New listing review",
+      chip: l.status === "flagged" ? { label: "Flagged", tone: "danger" } : { label: "Review", tone: "warning" }, stat: l.price,
       alert: l.flag, waitingDays: waiting(l.submitted),
-      details: [["Type", l.typeLabel], ["Animal", l.kind === "Pet" ? "Pet" : "Farm animal"], ["Seller", l.seller], ["Price", l.price], ["Submitted", formatDate(l.submitted)]],
-      documents: [], decisionKey: `listing:${l.id}`, area: "Listings", href: "/admin/listings",
+      details: [["Type", l.typeLabel], ["Animal", l.isPet ? "Pet" : "Farm animal"], ["Seller", l.seller], ["Price", l.price], ["Listed", formatDate(l.submitted.slice(0, 10))]],
+      documents: [], decisionKey: `listing:${l.id}`, area: "Listings", href: "/admin/listings", refId: l.id,
       actions: [
-        { label: "Approve listing", tone: "approve", value: "Active", action: "Approved listing" },
-        { label: "Remove", tone: "danger", value: "Removed", action: "Removed listing" },
+        { label: "Approve listing", tone: "approve", value: "Active", action: "Approved listing", handler: "approve-listing" },
+        { label: "Remove", tone: "danger", value: "Removed", action: "Removed listing", handler: "remove-listing" },
       ],
-    });
-  }
+    }));
 
-  // New user accounts (veterinarians are handled from the database)
-  for (const u of adminUsers) {
-    if (u.role === "Veterinarian" || (decisions[`user:${u.id}`] ?? u.status) !== "Pending") continue;
-    items.push({
-      key: `user:${u.id}`, kind: "Account", title: u.name, subtitle: `${u.role} · ${u.email}`, request: "New account verification",
-      chip: { label: "Pending", tone: "warning" }, stat: u.role, waitingDays: waiting(u.joined),
-      details: [["Name", u.name], ["Email", u.email], ["Role", u.role], ["Check needed", accountChecks[u.role]], ["Registered", formatDate(u.joined)]],
-      documents: [], decisionKey: `user:${u.id}`, area: "Users", href: "/admin/users",
+/** Health records waiting for a check. Only the first few are listed here, the rest are on the Health records page. */
+export const recordQueueItems = (records: AdminRecordRow[]): QueueItem[] =>
+  records
+    .filter((r) => r.status === "Pending")
+    .slice(0, 25)
+    .map((r): QueueItem => ({
+      key: `record:${r.source}:${r.id}`, kind: "Health record", title: r.title, subtitle: `${r.animalName} · ${r.owner}`, request: `${r.kindLabel} verification`,
+      chip: { label: "Record", tone: "info" }, stat: r.kindLabel, waitingDays: waiting(r.submitted),
+      details: [["Record", r.kindLabel], ["Entered by", r.issuer], ["Animal", `${r.animalName} (${r.animalId})`], ["Owner", r.owner], ["Date", formatDate(r.submitted.slice(0, 10))]],
+      documents: [], decisionKey: `record:${r.source}:${r.id}`, area: "Health records", href: "/admin/health-records", refId: `${r.source}:${r.id}`,
       actions: [
-        { label: "Approve account", tone: "approve", value: "Active", action: "Approved account" },
-        { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected account" },
+        { label: "Verify record", tone: "approve", value: "Verified", action: "Verified health record", handler: "verify-record" },
+        { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected health record", handler: "reject-record" },
       ],
-    });
-  }
+    }));
 
-  // Sellers applying to sell
-  for (const s of adminSellers) {
-    if ((decisions[`seller:${s.id}`] ?? s.status) !== "Pending") continue;
-    items.push({
-      key: `seller:${s.id}`, kind: "Account", title: s.name, subtitle: `${s.kind} · ${s.city}`, request: "Seller verification",
-      chip: { label: "Pending", tone: "warning" }, stat: `${s.documents.length} docs`,
-      alert: s.documents.length < 3 ? "Few documents submitted" : undefined, waitingDays: waiting(s.submitted),
-      details: [["Type", s.kind], ["City", s.city], ["Submitted", formatDate(s.submitted)], ["Current listings", String(listingCount(s.name))]],
-      documents: s.documents, decisionKey: `seller:${s.id}`, area: "Sellers", href: "/admin/sellers",
-      actions: [
-        { label: "Verify seller", tone: "approve", value: "Verified", action: "Verified seller" },
-        { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected seller" },
-      ],
-    });
-  }
-
-  for (const r of adminHealthRecords) {
-    if ((decisions[`record:${r.id}`] ?? r.status) !== "Pending") continue;
-    items.push({
-      key: `record:${r.id}`, kind: "Health record", title: r.title, subtitle: `${r.listingTitle} · ${r.farmName}`, request: `${r.kind} verification`,
-      chip: { label: "Record", tone: "info" }, stat: r.kind, waitingDays: waiting(r.submitted),
-      details: [["Record", r.kind], ["Issued by", r.issuer], ["Listing", r.listingTitle], ["Farm", r.farmName], ["Submitted", formatDate(r.submitted)]],
-      documents: [`${r.title}.pdf`], decisionKey: `record:${r.id}`, area: "Health records", href: "/admin/health-records",
-      actions: [
-        { label: "Verify record", tone: "approve", value: "Verified", action: "Verified health record" },
-        { label: "Reject", tone: "danger", value: "Rejected", action: "Rejected health record" },
-      ],
-    });
-  }
-
-  return items.sort((a, b) => b.waitingDays - a.waitingDays);
-};
+/** Everything waiting for an admin, oldest first. */
+export const buildQueue = (items: QueueItem[]): QueueItem[] => [...items].sort((a, b) => b.waitingDays - a.waitingDays);
