@@ -2,7 +2,7 @@ import "server-only";
 import { codeMatches, decryptCode } from "@/server/crypto";
 import { MAX_CODE_ATTEMPTS, formatCode, normalizeCode } from "@/lib/escrow";
 import { HasuraError, asBackend, asRole, publicActor } from "@/server/hasura";
-import { notifyBookingDecision } from "@/server/notify";
+import { notifyBookingDecision, notifyEarning } from "@/server/notify";
 import { refundForTarget } from "@/server/dal/payments";
 import { getSettings } from "@/server/dal/settings";
 import { openAnimalForVet, type LookupResult } from "@/server/dal/registry";
@@ -290,6 +290,7 @@ export const completeBooking = async (session: Session, number: string, rawCode:
   if (codeMatches(booking.id, code, booking.code_hash)) {
     try {
       await asBackend(`mutation($id: uuid!, $fee: numeric!) { complete_vet_booking(args: { p_booking: $id, p_fee_rate: $fee }) { id } }`, { id: booking.id, fee: (await getSettings()).vetFeePct / 100 });
+      notifyEarning({ bookingId: booking.id });
       return { status: "released" };
     } catch (error) {
       if (notCompletable(error)) return { status: "unavailable" };

@@ -7,7 +7,7 @@ import { confirmPassword } from "@/server/dal/reauth";
 import { actorOf, type Session } from "@/server/session";
 import { getSettings } from "@/server/dal/settings";
 import { mobileOf } from "@/lib/payments";
-import { notifyPayout } from "@/server/notify";
+import { notifyEarning, notifyPayout } from "@/server/notify";
 import { getPayoutAccount } from "@/server/dal/payoutAccounts";
 import type { FeeEntry, FinanceData, LedgerEntry, MoneyResult, PayoutRow, WalletRow } from "@/lib/finance";
 
@@ -256,6 +256,7 @@ export const resolveVetBookingPayment = async (session: Session | null, number: 
       { id: booking.id, actor: session!.userId, d: decision, fee: (await getSettings()).vetFeePct / 100 },
     );
     if (decision === "refund") await refundForTarget({ bookingId: booking.id });
+    else notifyEarning({ bookingId: booking.id });
     return "done";
   } catch (error) {
     if (/booking_not_actionable|booking_not_confirmed/.test(messageOf(error))) return "not-actionable";

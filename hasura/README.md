@@ -86,6 +86,14 @@ To use Auth.js or an SSO provider instead, replace `authenticate` and `createSes
   - eFarm never sends more than **RWF 2,000,000** (`payoutPlatformMax`) through a gateway in one payout. Above that, and for every bank or card payout, the admin makes the transfer outside eFarm and chooses Sent by hand. That takes the full amount out of the wallet with no fee.
 - **Phone number** is required when registering as a buyer, seller or vet.
 
+## Electronic receipts
+
+- Every time money moves for a person, one receipt is issued (`receipts`, migration 024) and emailed as a PDF with a QR code: **payment** (buyer or customer pays, with the service fee shown), **earning** (a sale or visit is released to a seller's or vet's wallet, with eFarm's fee), **refund** (what came back and any cancellation fee kept) and **payout** (what was taken from the wallet, the payout fee and what was sent).
+- Receipts are issued once per event and person (`unique (kind, ref_type, ref_id, user_id)`), so a repeated gateway callback never sends a second one.
+- The PDF is made on the server with `pdf-lib` and `qrcode` (`src/server/receipts.ts`). The QR code opens `/verify/<token>` (public, not indexed). The token is 128 random bits, so a receipt cannot be guessed.
+- The verification page shows the receipt as issued and, separately, its **status now** read from the real records (paid and held, completed, refunded, refund on its way, paid out, credited to wallet). An old PDF can therefore never claim more than the truth. The name and email are partly hidden.
+- Links in emails and the QR code use `APP_URL`, so set it in production. The email header logo is `public/logo.png`, loaded from the same address.
+
 ## Health records on an animal's file
 
 Owners (their own animals) and vets (animals they have opened) can add these records. A vet's entry is saved as verified, an owner's as not yet verified.

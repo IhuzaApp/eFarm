@@ -12,7 +12,7 @@ import {
 import * as pawa from "@/server/pawapay";
 import { backupFor, pickMobileGateway, track } from "@/server/dal/gateways";
 import { HasuraError, asBackend } from "@/server/hasura";
-import { notifyPaymentReceived, notifyPayout } from "@/server/notify";
+import { notifyPaymentReceived, notifyPayout, notifyRefund } from "@/server/notify";
 import { getPayoutAccount } from "@/server/dal/payoutAccounts";
 import { describePayoutAccount, type PayoutAccount } from "@/lib/payout-account";
 import { canBuy, type Session } from "@/server/session";
@@ -74,7 +74,10 @@ const updateAttempt = async (id: string, set: Record<string, unknown>): Promise<
     `mutation($id: uuid!, $set: payment_attempts_set_input!) { update_payment_attempts_by_pk(pk_columns: { id: $id }, _set: $set) { ${attemptFields} } }`,
     { id, set },
   );
-  return data.update_payment_attempts_by_pk;
+  const updated = data.update_payment_attempts_by_pk;
+  // The refund receipt is issued once, even if this status is written again by a retry or a callback.
+  if (set.refund_status === "succeeded") notifyRefund(id);
+  return updated;
 };
 
 const findAttempt = async (where: Record<string, unknown>): Promise<AttemptRow | undefined> => {
@@ -180,7 +183,7 @@ const settle = async (a: AttemptRow): Promise<AttemptRow> => {
     { a: a.id, h: hashCode(targetId, code), c: encryptCode(code) },
   );
   const settled = result.settle_payment[0] ?? a;
-  if (settled.settled_at && !settled.settle_note && settled.refund_status === "none") notifyPaymentReceived({ orderId: settled.order_id, bookingId: settled.booking_id }, Number(settled.amount));
+  if (settled.settled_at && !settled.settle_note && settled.refund_status === "none") notifyPaymentReceived({ attemptId: settled.id, orderId: settled.order_id, bookingId: settled.booking_id });
   return settled.refund_status === "pending" ? refundAttempt(settled) : settled;
 };
 

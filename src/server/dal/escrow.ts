@@ -4,6 +4,7 @@ import { MAX_CODE_ATTEMPTS, formatCode, normalizeCode } from "@/lib/escrow";
 import { HasuraError, asBackend } from "@/server/hasura";
 import { refundForTarget } from "@/server/dal/payments";
 import { getSettings } from "@/server/dal/settings";
+import { notifyEarning } from "@/server/notify";
 import { canBuy, type Session } from "@/server/session";
 import type { CodeResult } from "@/types/orders";
 
@@ -32,13 +33,16 @@ const findEscrow = async (orderNumber: string, scope: Record<string, unknown>): 
   return data.escrow_payments[0];
 };
 
-const release = async (orderId: string, by: "buyer_code" | "admin", actor: string | null) =>
-  asBackend(
+const release = async (orderId: string, by: "buyer_code" | "admin", actor: string | null) => {
+  const result = await asBackend(
     `mutation($order: uuid!, $by: String!, $actor: uuid, $fee: numeric!) {
        release_escrow(args: { p_order_id: $order, p_released_by: $by, p_actor: $actor, p_fee_rate: $fee }) { id status }
      }`,
     { order: orderId, by, actor, fee: (await getSettings()).sellerFeePct / 100 },
   );
+  notifyEarning({ orderId });
+  return result;
+};
 
 /** The seller enters the code the buyer gave them. A correct code releases the payment to the seller's wallet. */
 export const submitConfirmationCode = async (session: Session, orderNumber: string, rawCode: string): Promise<CodeResult> => {
