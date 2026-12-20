@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Clock } from "lucide-react";
 import { createBookingAction } from "@/app/actions/vets";
+import PlaceInput from "@/components/ui/PlaceInput";
 import { MAX_VISIT_HOURS, bookingSchema, slotProblem, specialties, specialtyLabel, type VetListing } from "@/lib/vets";
 import { cn, formatMoney } from "@/lib/utils";
 
@@ -105,9 +106,10 @@ export default function BookingForm({ vet, minDate, maxDate, minLeadHours }: { v
         <span className="mt-1 block text-xs font-normal text-neutral-500">The vet can then see this animal&apos;s history. Only an ID registered to your account works.</span>
       </label>
 
-      <label className="block text-sm font-semibold">Where should the vet come?
-        <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Village, street or landmark, district" autoComplete="street-address" className={field} />
-      </label>
+      <div className="block text-sm font-semibold">
+        <label htmlFor="visit-location">Where should the vet come?</label>
+        <PlaceInput id="visit-location" value={location} onChange={setLocation} placeholder="Search a village, street or landmark" className={field} />
+      </div>
       <label className="block text-sm font-semibold">Phone number
         <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+250 788 000 000" autoComplete="tel" className={field} />
       </label>

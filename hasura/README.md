@@ -86,6 +86,12 @@ To use Auth.js or an SSO provider instead, replace `authenticate` and `createSes
   - eFarm never sends more than **RWF 2,000,000** (`payoutPlatformMax`) through a gateway in one payout. Above that, and for every bank or card payout, the admin makes the transfer outside eFarm and chooses Sent by hand. That takes the full amount out of the wallet with no fee.
 - **Phone number** is required when registering as a buyer, seller or vet.
 
+## Google
+
+- **Place search** (`/api/places`, `src/server/places.ts`, `PlaceInput`): the navbar "Animals near" picker and the delivery and visit address boxes suggest places in Rwanda from Google Places (New). The key stays on the server (`GOOGLE_MAP_API`, or `GOOGLE_MAPS_API_KEY`); the browser only calls our own `/api/places`, which is limited to 12 searches per 10 seconds per address and only returns the text to show. Turn on **Places API (New)** for the key in Google Cloud. If there is no key, the boxes are plain text boxes. The navbar place is kept in this browser only and opens the marketplace filtered to that place.
+- **Sign in with Google** (login only, not register): `GOOGLE_ID` and `GOOGLE_SECRET` are an OAuth client. The flow is authorization code with PKCE and a state check (`/api/auth/google`, `/api/auth/google/callback`). It only signs in an account that already exists with that email, only when Google says the email is confirmed (which also counts as confirming it here), and approvals and suspensions still apply. In Google Cloud add these **Authorised redirect URIs**: `http://localhost:3000/api/auth/google/callback` and `https://<your site>/api/auth/google/callback`.
+- **Search Console** (`GOOGLE_SEO`): the verification text is added to every page as the `google-site-verification` meta tag (the `google-site-verification=` prefix is removed if present). `/sitemap.xml` lists the public pages, listings and vets, and `/robots.txt` keeps signed-in areas, receipts and payment pages out of search.
+
 ## Electronic receipts
 
 - Every time money moves for a person, one receipt is issued (`receipts`, migration 024) and emailed as a PDF with a QR code: **payment** (buyer or customer pays, with the service fee shown), **earning** (a sale or visit is released to a seller's or vet's wallet, with eFarm's fee), **refund** (what came back and any cancellation fee kept) and **payout** (what was taken from the wallet, the payout fee and what was sent).

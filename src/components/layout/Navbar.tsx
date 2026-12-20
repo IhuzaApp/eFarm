@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, Heart, MapPin, PawPrint, Search, SlidersHorizontal } from "lucide-react";
+import { Heart, PawPrint, Search, SlidersHorizontal } from "lucide-react";
+import LocationPicker from "@/components/layout/LocationPicker";
 import { homeFor, type AccountRole } from "@/lib/accounts";
 import { useFavorites } from "@/store/favorites";
 import { cn } from "@/lib/utils";
@@ -45,11 +46,8 @@ export default function Navbar({ role }: { role: AccountRole | null }) {
         <Link href="/" className="flex items-center gap-2.5 shrink-0" aria-label="eFarm home">
           <span className="w-10 h-10 lg:w-9 lg:h-9 rounded-2xl bg-primary-600 text-white flex items-center justify-center"><PawPrint className="w-5 h-5" /></span>
           <span className="font-bold text-xl tracking-tight text-neutral-900 hidden lg:block">eFarm</span>
-          <span className="lg:hidden leading-tight">
-            <span className="block text-[11px] text-neutral-500">Animals near</span>
-            <span className="flex items-center gap-1 text-sm font-bold text-neutral-900"><MapPin className="w-3.5 h-3.5 text-primary-600" aria-hidden /> Kigali, Rwanda</span>
-          </span>
         </Link>
+        <div className="lg:hidden min-w-0"><LocationPicker variant="compact" /></div>
 
 
 
@@ -59,9 +57,7 @@ export default function Navbar({ role }: { role: AccountRole | null }) {
             {favoriteCount > 0 && <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-accent-500 text-white text-xs font-bold flex items-center justify-center">{favoriteCount}</span>}
           </Link>
         )}
-        <button type="button" className="hidden xl:flex shrink-0 items-center gap-2 rounded-full bg-white border border-neutral-200 px-4 py-2 text-sm font-medium hover:border-primary-300 transition-colors">
-          <MapPin className="w-4 h-4 text-primary-600" aria-hidden /> Kigali, Rwanda <ChevronDown className="w-4 h-4 text-neutral-400" aria-hidden />
-        </button>
+        <LocationPicker variant="pill" />
 
         <div className="basis-full lg:basis-auto lg:flex-1 min-w-0 lg:max-w-2xl flex items-center gap-2">
           <form onSubmit={submit} className="flex-1 min-w-0 relative" role="search">

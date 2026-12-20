@@ -6,6 +6,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Info, Minus, Plus } from "lucide-react";
+import PlaceInput from "@/components/ui/PlaceInput";
 import { placeOrderAction } from "@/app/actions/orders";
 import { deliveryLabels, enabledDelivery, formatDate, formatDateRange, maxOrderOf, minOrderOf, orderTotals, unitPriceOf, validatePreferredDate } from "@/lib/farm";
 import { cn, formatMoney } from "@/lib/utils";
@@ -70,6 +71,7 @@ export default function CheckoutPanel({ listing }: { listing: FarmListing }) {
   const quantity = useWatch({ control, name: "quantity" });
   const delivery = useWatch({ control, name: "delivery" });
   const when = useWatch({ control, name: "when" });
+  const district = useWatch({ control, name: "district" });
   const safeQuantity = Number.isFinite(quantity) ? quantity : 0;
   const selected = options.find((o) => o.method === delivery);
   const fee = selected?.fee ?? 0;
@@ -175,8 +177,8 @@ export default function CheckoutPanel({ listing }: { listing: FarmListing }) {
 
       {delivery !== "pickup" && (
         <div>
-          <label htmlFor="district" className="block text-sm font-semibold mb-2">Delivery district</label>
-          <input id="district" placeholder="e.g. Kigali" aria-invalid={!!errors.district} className="w-full rounded-2xl border border-neutral-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" {...register("district")} />
+          <label htmlFor="district" className="block text-sm font-semibold mb-2">Delivery place</label>
+          <PlaceInput id="district" placeholder="Search your district or street" invalid={!!errors.district} value={district} onChange={(text) => setValue("district", text, { shouldValidate: true })} className="w-full rounded-2xl border border-neutral-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" />
           {errors.district && <p role="alert" className="mt-1 text-sm text-rose-600">{errors.district.message}</p>}
           {delivery === "seller" && selected && selected.areas.length > 0 && <p className="mt-1 text-xs text-neutral-500">This farm delivers to: {selected.areas.join(", ")}</p>}
         </div>

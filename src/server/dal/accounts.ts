@@ -238,6 +238,27 @@ export type AuthResult =
   | { ok: true; userId: string; role: AppRole }
   | { ok: false; reason: "invalid" | "locked" | "pending" | "blocked" | "unverified" };
 
+/**
+ * Signs in a person whose email Google has just confirmed. There is no password to check, so it only lets in an account that already exists:
+ * Google sign-in is for logging in, not for creating accounts. Google proving the email also counts as confirming it.
+ */
+export const authenticateGoogleEmail = async (email: string): Promise<AuthResult | { ok: false; reason: "no-account" }> => {
+  const found = await asBackend<{ users: { id: string; role: string; status: string; email_verified_at: string | null }[] }>(
+    `query($email: String!) { users(where: { email: { _eq: $email } }, limit: 1) { id role status email_verified_at } }`,
+    { email: email.trim().toLowerCase() },
+  );
+  const user = found.users[0];
+  if (!user) return { ok: false, reason: "no-account" };
+  if (user.status !== "pending" && user.status !== "active") return { ok: false, reason: "blocked" };
+  const now = new Date().toISOString();
+  await asBackend(
+    `mutation($id: uuid!, $now: timestamptz!, $verified: timestamptz) { update_users_by_pk(pk_columns: { id: $id }, _set: { last_login_at: $now, last_active_at: $now, email_verified_at: $verified }) { id } }`,
+    { id: user.id, now, verified: user.email_verified_at ?? now },
+  );
+  if (user.status === "pending") return { ok: false, reason: "pending" };
+  return { ok: true, userId: user.id, role: appRole[user.role] };
+};
+
 interface UserRow {
   id: string;
   role: string;

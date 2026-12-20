@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { placeOrderAction } from "@/app/actions/orders";
 import AdminModal from "@/components/admin/AdminModal";
+import PlaceInput from "@/components/ui/PlaceInput";
 import { deliveryLabels } from "@/lib/farm";
 import type { ListingDeliveryOption } from "@/lib/order-request";
 import { cn, formatMoney } from "@/lib/utils";
@@ -68,8 +69,8 @@ export default function PetRequestButton({ listingId, name, price, isAdoption, o
 
             {delivery !== "pickup" && (
               <div>
-                <label htmlFor="pet-district" className="mb-1.5 block text-sm font-semibold">Delivery district</label>
-                <input id="pet-district" data-autofocus value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="e.g. Kigali" className="w-full rounded-2xl border border-neutral-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" />
+                <label htmlFor="pet-district" className="mb-1.5 block text-sm font-semibold">Delivery place</label>
+                <PlaceInput id="pet-district" autoFocus value={district} onChange={setDistrict} placeholder="Search your district or street" className="w-full rounded-2xl border border-neutral-200 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" />
               </div>
             )}
 

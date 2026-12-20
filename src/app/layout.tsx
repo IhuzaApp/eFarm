@@ -11,11 +11,18 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
+// GOOGLE_SEO is the Search Console verification text. It may be the whole "google-site-verification=..." line from DNS, or only the token.
+const googleVerification = process.env.GOOGLE_SEO?.trim().replace(/^google-site-verification=/, "") || undefined;
+
 export const metadata: Metadata = {
-  title: "eFarm - Animal Marketplace & Management Platform",
+  metadataBase: new URL((process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "")),
+  title: { default: "eFarm - Animal Marketplace & Management Platform", template: "%s" },
   description: "Discover, buy and adopt pets and farm animals while managing lifetime health records and ownership history.",
-  keywords: ["pets", "farm animals", "adoption", "marketplace", "animal management", "veterinary records"],
+  keywords: ["pets", "farm animals", "adoption", "marketplace", "animal management", "veterinary records", "Rwanda"],
   authors: [{ name: "eFarm" }],
+  applicationName: "eFarm",
+  openGraph: { type: "website", siteName: "eFarm", title: "eFarm - Animal Marketplace & Management Platform", description: "Discover, buy and adopt pets and farm animals in Rwanda, and keep their health records for life." },
+  verification: googleVerification ? { google: googleVerification } : undefined,
 };
 
 export const viewport: Viewport = {
