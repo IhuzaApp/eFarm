@@ -149,7 +149,7 @@ export default function CustomerBookings({ bookings, highlight }: { bookings: Bo
             <div><dt className="text-xs text-neutral-500">Status</dt><dd className="font-medium">{statusLabel[b.status]} · payment {paymentLabel[b.payment].toLowerCase()}</dd></div>
             <div className="flex items-start gap-1.5"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" aria-hidden /><dd>{b.location}</dd></div>
             <div className="flex items-start gap-1.5"><PawPrint className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" aria-hidden />
-              <dd>{b.animalsCount} × {specialtyLabel(b.animalType).toLowerCase()}{b.animalId && <> · <span className="font-mono">{b.animalId}</span></>}</dd></div>
+              <dd>{b.animalsCount} {b.animalsCount === 1 ? "animal" : "animals"} · {specialtyLabel(b.animalType)}{b.animalId && <> · <span className="font-mono">{b.animalId}</span></>}</dd></div>
           </dl>
           {b.urgent && <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700"><AlertTriangle className="h-3.5 w-3.5" aria-hidden /> Marked urgent</p>}
           {next[b.status] && <p className="mt-3 text-sm text-neutral-600">{next[b.status]}</p>}

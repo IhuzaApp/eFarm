@@ -96,7 +96,7 @@ function Card({ booking }: { booking: Booking }) {
         <div className="flex items-start gap-1.5"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" aria-hidden /><dd>{booking.location}</dd></div>
         <div className="flex items-start gap-1.5"><Phone className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" aria-hidden /><dd><a href={`tel:${booking.phone.replace(/[^+\d]/g, "")}`} className="font-medium text-primary-700 hover:underline">{booking.phone}</a></dd></div>
         <div className="flex items-start gap-1.5"><PawPrint className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" aria-hidden />
-          <dd>{booking.animalsCount} × {specialtyLabel(booking.animalType).toLowerCase()}{booking.animalId && <> · <span className="font-mono">{booking.animalId}</span></>}</dd></div>
+          <dd>{booking.animalsCount} {booking.animalsCount === 1 ? "animal" : "animals"} · {specialtyLabel(booking.animalType)}{booking.animalId && <> · <span className="font-mono">{booking.animalId}</span></>}</dd></div>
       </dl>
       {booking.urgent && <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700"><AlertTriangle className="h-3.5 w-3.5" aria-hidden /> Urgent</p>}
       {booking.details && <p className="mt-3 rounded-2xl bg-neutral-50 p-3 text-sm text-neutral-700">{booking.details}</p>}

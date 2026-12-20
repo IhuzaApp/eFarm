@@ -1,10 +1,12 @@
 import "server-only";
+import { timingSafeEqual } from "node:crypto";
 import { connection } from "next/server";
 import type { RegisterValues } from "@/lib/accounts";
 import { SELLER_TERMS_VERSION } from "@/lib/seller-terms";
-import { generateResetToken, hashResetToken } from "@/server/crypto";
+import { generateCode, generateResetToken, hashResetToken } from "@/server/crypto";
 import { HasuraError, asBackend } from "@/server/hasura";
-import { appUrl, sendPasswordResetEmail } from "@/server/mailer";
+import { appUrl } from "@/server/mailer";
+import { sendPasswordResetEmail, sendVerificationCode } from "@/server/notify";
 import { hashPassword, spendTimeLikeAPasswordCheck, verifyPassword } from "@/server/password";
 import type { AppRole } from "@/server/session";
 
@@ -75,6 +77,87 @@ export const saveIdentityCheck = async (userId: string, idType: "national_id" | 
     `mutation($o: identity_checks_insert_input!) { insert_identity_checks_one(object: $o) { user_id } }`,
     { o: { user_id: userId, id_type: idType, id_number: idNumber } },
   );
+};
+
+/* ---------- Email confirmation ---------- */
+
+const CODE_TTL_MINUTES = 15;
+const CODE_LIMIT_PER_HOUR = 5;
+const MAX_CODE_ATTEMPTS = 5;
+
+const codeHash = (userId: string, code: string): string => hashResetToken(`email-code:${userId}:${code}`);
+
+/**
+ * Emails a new 6-digit confirmation code. Only the newest code works. Does nothing for an unknown or already confirmed email,
+ * and for one that asked too often, and the caller cannot tell which.
+ */
+export const sendEmailCode = async (email: string): Promise<void> => {
+  const found = await asBackend<{ users: { id: string; full_name: string | null; email_verified_at: string | null; recent: { aggregate: { count: number } } }[] }>(
+    `query($email: String!, $since: timestamptz!) {
+      users(where: { email: { _eq: $email } }, limit: 1) {
+        id full_name email_verified_at
+        recent: email_verifications_aggregate(where: { created_at: { _gte: $since } }) { aggregate { count } }
+      }
+    }`,
+    { email, since: new Date(Date.now() - 60 * 60_000).toISOString() },
+  );
+  const user = found.users[0];
+  if (!user || user.email_verified_at || user.recent.aggregate.count >= CODE_LIMIT_PER_HOUR) return;
+
+  const code = generateCode();
+  await asBackend(
+    `mutation($id: uuid!, $hash: String!, $expires: timestamptz!, $now: timestamptz!) {
+      update_email_verifications(where: { user_id: { _eq: $id }, used_at: { _is_null: true } }, _set: { used_at: $now }) { affected_rows }
+      insert_email_verifications_one(object: { user_id: $id, code_hash: $hash, expires_at: $expires }) { id }
+    }`,
+    { id: user.id, hash: codeHash(user.id, code), expires: new Date(Date.now() + CODE_TTL_MINUTES * 60_000).toISOString(), now: new Date().toISOString() },
+  );
+  await sendVerificationCode(email, user.full_name ?? "", code);
+};
+
+export type ConfirmResult =
+  | { ok: true; userId: string; role: "buyer" | "seller" | "vet" | "admin"; status: string }
+  | { ok: false; reason: "wrong" | "expired" };
+
+/** Checks the code the person typed. A code is closed after 5 wrong tries, so it cannot be guessed. */
+export const confirmEmailCode = async (email: string, code: string): Promise<ConfirmResult> => {
+  const found = await asBackend<{ users: { id: string; role: string; status: string; email_verified_at: string | null; email_verifications: { id: string; code_hash: string; attempts: number; expires_at: string }[] }[] }>(
+    `query($email: String!, $now: timestamptz!) {
+      users(where: { email: { _eq: $email } }, limit: 1) {
+        id role status email_verified_at
+        email_verifications(where: { used_at: { _is_null: true }, expires_at: { _gt: $now } }, order_by: { created_at: desc }, limit: 1) { id code_hash attempts expires_at }
+      }
+    }`,
+    { email, now: new Date().toISOString() },
+  );
+  const user = found.users[0];
+  const pending = user?.email_verifications[0];
+  if (!user || !pending) {
+    await spendTimeLikeAPasswordCheck(code);
+    return { ok: false, reason: "expired" };
+  }
+
+  const expected = Buffer.from(pending.code_hash);
+  const given = Buffer.from(codeHash(user.id, code));
+  const matches = expected.length === given.length && timingSafeEqual(expected, given);
+  if (!matches) {
+    await asBackend(
+      `mutation($id: uuid!, $now: timestamptz!) {
+        update_email_verifications_by_pk(pk_columns: { id: $id }, _inc: { attempts: 1 }) { id }
+        update_email_verifications(where: { id: { _eq: $id }, attempts: { _gte: ${MAX_CODE_ATTEMPTS} } }, _set: { used_at: $now }) { affected_rows }
+      }`,
+      { id: pending.id, now: new Date().toISOString() },
+    );
+    return { ok: false, reason: pending.attempts + 1 >= MAX_CODE_ATTEMPTS ? "expired" : "wrong" };
+  }
+
+  const claimed = await asBackend<{ update_email_verifications: { affected_rows: number } }>(
+    `mutation($id: uuid!, $now: timestamptz!) { update_email_verifications(where: { id: { _eq: $id }, used_at: { _is_null: true } }, _set: { used_at: $now }) { affected_rows } }`,
+    { id: pending.id, now: new Date().toISOString() },
+  );
+  if (claimed.update_email_verifications.affected_rows !== 1) return { ok: false, reason: "expired" };
+  await asBackend(`mutation($id: uuid!, $now: timestamptz!) { update_users_by_pk(pk_columns: { id: $id }, _set: { email_verified_at: $now }) { id } }`, { id: user.id, now: new Date().toISOString() });
+  return { ok: true, userId: user.id, role: appRole[user.role] === "vet" ? "vet" : (appRole[user.role] as "buyer" | "seller" | "admin"), status: user.status };
 };
 
 /* ---------- Forgotten passwords ---------- */
@@ -153,12 +236,13 @@ export const resetPassword = async (token: string, password: string): Promise<bo
 
 export type AuthResult =
   | { ok: true; userId: string; role: AppRole }
-  | { ok: false; reason: "invalid" | "locked" | "pending" | "blocked" };
+  | { ok: false; reason: "invalid" | "locked" | "pending" | "blocked" | "unverified" };
 
 interface UserRow {
   id: string;
   role: string;
   status: string;
+  email_verified_at: string | null;
   password_hash: string | null;
   failed_logins: number;
   locked_until: string | null;
@@ -170,7 +254,7 @@ interface UserRow {
  */
 export const authenticate = async (email: string, password: string): Promise<AuthResult> => {
   const found = await asBackend<{ users: UserRow[] }>(
-    `query($email: String!) { users(where: { email: { _eq: $email } }, limit: 1) { id role status password_hash failed_logins locked_until } }`,
+    `query($email: String!) { users(where: { email: { _eq: $email } }, limit: 1) { id role status email_verified_at password_hash failed_logins locked_until } }`,
     { email },
   );
   const user = found.users[0];
@@ -197,8 +281,9 @@ export const authenticate = async (email: string, password: string): Promise<Aut
   }
 
   // The password is right, so it is safe to say why an account cannot sign in.
+  if (user.status !== "pending" && user.status !== "active") return { ok: false, reason: "blocked" };
+  if (!user.email_verified_at) return { ok: false, reason: "unverified" };
   if (user.status === "pending") return { ok: false, reason: "pending" };
-  if (user.status !== "active") return { ok: false, reason: "blocked" };
 
   await asBackend(
     `mutation($id: uuid!, $now: timestamptz!) { update_users_by_pk(pk_columns: { id: $id }, _set: { failed_logins: 0, locked_until: null, last_login_at: $now, last_active_at: $now }) { id } }`,

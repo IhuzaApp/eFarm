@@ -66,6 +66,9 @@ export default function RegisterForm({ initialRole, sellerFeePct }: { initialRol
   const [idFile, setIdFile] = useState<File | null>(null);
   const [certificate, setCertificate] = useState<File | null>(null);
   const [selfie, setSelfie] = useState<File | null>(null);
+  // Passwords are kept here because React clears a form after a submitted action.
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
   const v = state.values;
 
@@ -96,6 +99,7 @@ export default function RegisterForm({ initialRole, sellerFeePct }: { initialRol
       const missing = name === "sellerTerms" || name === "terms" ? value !== "on" : typeof value !== "string" || value.trim() === "";
       if (missing) problems[name] = labels[name];
     }
+    if (current === "you" && !problems.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(data.get("email")).trim())) problems.email = "Enter a valid email, like name@example.com";
     if (current === "documents") {
       if (!idFile) problems.idDocument = "Add a photo of your ID or passport";
       if (role === "vet" && !certificate) problems.certificate = "Add your veterinary certificate or licence";
@@ -244,11 +248,11 @@ export default function RegisterForm({ initialRole, sellerFeePct }: { initialRol
 
       <div className={show("password")}>
         <Field id="password" label="Password" error={err.password}>
-          <PasswordInput id="password" name="password" autoComplete="new-password" required minLength={10} />
+          <PasswordInput id="password" name="password" autoComplete="new-password" required minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} />
           <p className="mt-1 px-1 text-xs text-neutral-500">At least 10 characters, with a letter and a number.</p>
         </Field>
         <Field id="confirm" label="Confirm password" error={err.confirm}>
-          <PasswordInput id="confirm" name="confirm" autoComplete="new-password" required />
+          <PasswordInput id="confirm" name="confirm" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
         <div className="lg:col-span-2">
           <label className="flex items-start gap-2 text-sm">

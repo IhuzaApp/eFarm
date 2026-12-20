@@ -1,3 +1,5 @@
+import type { PayoutAccount } from "@/lib/payout-account";
+
 export type AdminActionResult = { ok: true } | { ok: false; message: string };
 
 export type SellerState = "pending" | "verified" | "rejected" | "suspended";
@@ -117,6 +119,7 @@ export interface AdminPerson {
   lastActive: string | null;
   orders: number;
   identity?: { type: "national_id" | "passport"; number: string };
+  payout?: PayoutAccount;
   vet?: { clinic: string; licence: string; district: string | null; lookups: number; recent: { animalId: string; animalName: string; at: string }[] };
   seller?: {
     id: string;

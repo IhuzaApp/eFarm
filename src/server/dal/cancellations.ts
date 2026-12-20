@@ -3,6 +3,7 @@ import { cancelBookingDecision, cancelOrderDecision, type CancelDecision } from 
 import { asBackend, HasuraError } from "@/server/hasura";
 import { refundForTarget } from "@/server/dal/payments";
 import { getSettings } from "@/server/dal/settings";
+import { notifyBookingCancelled, notifyOrderCancelled } from "@/server/notify";
 import type { Session } from "@/server/session";
 
 /** What a cancellation would cost, worked out on the server so what the person is told is what is charged. */
@@ -64,6 +65,7 @@ export const cancelOrder = async (session: Session | null, number: string): Prom
     throw error;
   }
   if (quote.deposit > 0) await refundForTarget({ orderId: o.id }, quote.pct);
+  notifyOrderCancelled(number);
   return { ok: true, fee: quote.fee };
 };
 
@@ -113,5 +115,6 @@ export const cancelBookingByCustomer = async (session: Session | null, number: s
     throw error;
   }
   if (quote.deposit > 0) await refundForTarget({ bookingId: b.id }, quote.pct);
+  notifyBookingCancelled(number);
   return { ok: true, fee: quote.fee };
 };

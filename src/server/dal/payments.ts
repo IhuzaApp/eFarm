@@ -12,6 +12,9 @@ import {
 import * as pawa from "@/server/pawapay";
 import { backupFor, pickMobileGateway, track } from "@/server/dal/gateways";
 import { HasuraError, asBackend } from "@/server/hasura";
+import { notifyPaymentReceived, notifyPayout } from "@/server/notify";
+import { getPayoutAccount } from "@/server/dal/payoutAccounts";
+import { describePayoutAccount, type PayoutAccount } from "@/lib/payout-account";
 import { canBuy, type Session } from "@/server/session";
 import type { GatewayRefund } from "@/lib/finance";
 
@@ -177,6 +180,7 @@ const settle = async (a: AttemptRow): Promise<AttemptRow> => {
     { a: a.id, h: hashCode(targetId, code), c: encryptCode(code) },
   );
   const settled = result.settle_payment[0] ?? a;
+  if (settled.settled_at && !settled.settle_note && settled.refund_status === "none") notifyPaymentReceived({ orderId: settled.order_id, bookingId: settled.booking_id }, Number(settled.amount));
   return settled.refund_status === "pending" ? refundAttempt(settled) : settled;
 };
 
@@ -492,6 +496,7 @@ interface PayoutRow {
   id: string;
   status: "pending" | "approved" | "processing" | "paid" | "rejected";
   gateway: GatewayId;
+  method: "mobile_money" | "bank";
   amount: string | number;
   fee: string | number;
   destination_account: string | null;
@@ -504,16 +509,20 @@ interface PayoutRow {
   vet: { full_name: string; phone: string | null } | null;
 }
 
-const payoutFields = `id status gateway amount fee destination_account merchant_reference failure_code processing_started_at seller_id vet_id seller { name user { phone } } vet { full_name phone }`;
+const payoutFields = `id status gateway method amount fee destination_account merchant_reference failure_code processing_started_at seller_id vet_id seller { name user { phone } } vet { full_name phone }`;
 
 /** What actually reaches the person: the amount asked for, less eFarm's payout fee. */
 const sentAmount = (p: PayoutRow): number => Number(p.amount) - Number(p.fee);
 
-const finishPayout = (p: PayoutRow, success: boolean, gw: GatewayPayment | undefined, failure?: string) =>
-  asBackend(
+const finishPayout = async (p: PayoutRow, success: boolean, gw: GatewayPayment | undefined, failure?: string) => {
+  const done = await asBackend<{ finish_payout: { id: string; status: string }[] }>(
     `mutation($id: uuid!, $ok: Boolean!, $pg: String, $st: String, $f: String) { finish_payout(args: { p_payout: $id, p_success: $ok, p_pg_reference: $pg, p_status: $st, p_failure: $f }) { id status } }`,
     { id: p.id, ok: success, pg: gw?.pgReference ?? null, st: gw?.rawStatus ?? null, f: failure ?? null },
   );
+  // A failed send goes back to the admin to retry, so only the person's good news is emailed.
+  if (success && p.status === "processing" && done.finish_payout[0]?.status === "paid") notifyPayout(p.id, "paid");
+  return done;
+};
 
 const applyPayoutResult = async (p: PayoutRow, gw: GatewayPayment): Promise<"paid" | "failed" | "processing"> => {
   if (gw.status === "succeeded") {
@@ -607,30 +616,37 @@ export const syncPayout = async (payoutId: string): Promise<"paid" | "failed" | 
   return p?.merchant_reference ? syncPayoutByReference(p.merchant_reference) : "none";
 };
 
-export type SendPayoutResult = "sent" | "paid" | "insufficient" | "not-actionable" | "no-account" | "failed" | "unavailable";
+export type SendPayoutResult = "sent" | "paid" | "insufficient" | "not-actionable" | "no-account" | "failed" | "unavailable" | "too-large" | "wrong-gateway";
 
-/** An admin sends an approved payout to the owner's mobile money number. The wallet is only debited once the gateway confirms it. */
-export const sendPayout = async (session: Session, payoutId: string): Promise<SendPayoutResult> => {
-  if (session.role !== "admin") return "not-actionable";
+/**
+ * Sends an approved mobile money payout through a gateway. The wallet is only debited once the gateway confirms it.
+ * `actor` is the admin who sends it, or null when eFarm sends it by itself. `choice` is the gateway the admin picked; without one the
+ * gateway taking mobile money now is used (Airtel only goes through PawaPay). Nothing above the platform limit is sent: that is done by hand.
+ */
+const sendApprovedPayout = async (actor: string | null, payoutId: string, choice?: GatewayId): Promise<SendPayoutResult> => {
   const p = await loadPayout({ id: { _eq: payoutId } });
   if (!p || p.status !== "approved") return "not-actionable";
+  if (p.method === "bank") return "not-actionable";
+
+  const settings = await getSettings();
+  if (Number(p.amount) > settings.payoutPlatformMax) return "too-large";
 
   const mobile = mobileOf(p.destination_account ?? p.seller?.user?.phone ?? p.vet?.phone ?? "");
   if (!mobile) return "no-account";
 
-  // Airtel only goes through PawaPay. MTN goes through whichever gateway is taking mobile money now.
-  const gateway: GatewayId = mobile.method === "airtel" ? "pawapay" : (await pickMobileGateway()).gateway;
+  if (choice === "azampay" && mobile.method === "airtel") return "wrong-gateway";
+  const gateway: GatewayId = choice ?? (mobile.method === "airtel" ? "pawapay" : (await pickMobileGateway()).gateway);
   if (gateway === "pawapay" ? !pawa.pawapayConfigured() : !gatewayConfigured()) return "unavailable";
 
   const ref = payoutReference(gateway, p.id);
   // The fee is what the gateway that sends it charges for this network, so it is worked out now.
-  const priced = feeOf(payoutRule(await getSettings(), gateway, mobile.method), Number(p.amount));
+  const priced = feeOf(payoutRule(settings, gateway, mobile.method), Number(p.amount));
   const fee = Number(p.amount) > priced ? priced : Number(p.fee);
   try {
     await asBackend(`mutation($id: uuid!, $g: String!, $fee: numeric!) { update_payouts_by_pk(pk_columns: { id: $id }, _set: { gateway: $g, fee: $fee }) { id } }`, { id: p.id, g: gateway, fee });
     await asBackend(
-      `mutation($id: uuid!, $actor: uuid!, $ref: String!) { start_payout(args: { p_payout: $id, p_actor: $actor, p_reference: $ref }) { id } }`,
-      { id: p.id, actor: session.userId, ref },
+      `mutation($id: uuid!, $actor: uuid, $ref: String!) { start_payout(args: { p_payout: $id, p_actor: $actor, p_reference: $ref }) { id } }`,
+      { id: p.id, actor, ref },
     );
   } catch (error) {
     if (error instanceof HasuraError && /insufficient_balance/.test(error.message)) return "insufficient";
@@ -642,6 +658,11 @@ export const sendPayout = async (session: Session, payoutId: string): Promise<Se
   return result === "paid" ? "paid" : result === "processing" ? "sent" : result;
 };
 
+/** An admin sends an approved payout to the owner's mobile money number, through AzamPay or PawaPay. */
+export const sendPayout = async (session: Session, payoutId: string, choice?: GatewayId): Promise<SendPayoutResult> => {
+  if (session.role !== "admin") return "not-actionable";
+  return sendApprovedPayout(session.userId, payoutId, choice);
+};
 const walletOwner = (session: Session): { seller: string | null; vet: string | null } | undefined =>
   session.role === "seller" && session.sellerId ? { seller: session.sellerId, vet: null } : session.role === "vet" ? { seller: null, vet: session.userId } : undefined;
 
@@ -651,27 +672,59 @@ export const payoutFeeRule = async (network: "mtn" | "airtel"): Promise<FeeRule>
   return payoutRule(await getSettings(), gateway, network);
 };
 
-/** A seller or vet asks to be paid out. The database makes sure it is never more than their wallet has free. */
+/** Payout details changed less than this long ago are not trusted for an automatic payout: an admin looks at it first. */
+const AUTO_PAYOUT_DETAILS_AGE_MS = 24 * 60 * 60_000;
+
+/**
+ * A small mobile money payout is approved and sent at once, with no admin. It only happens when the amount is under the automatic limit
+ * and the platform limit, the details were not changed in the last day, and a gateway is ready. In every other case, or if sending fails,
+ * the payout simply waits for an admin, who can approve it and choose the gateway or pay by hand.
+ */
+const sendAutomatically = async (payoutId: string, saved: PayoutAccount, mobile: { method: "mtn" | "airtel" } | undefined, amount: number): Promise<void> => {
+  try {
+    if (!mobile || saved.method !== "mobile_money") return;
+    const settings = await getSettings();
+    if (amount >= settings.payoutAutoBelow || amount > settings.payoutPlatformMax) return;
+    if (Date.now() - Date.parse(saved.updatedAt) < AUTO_PAYOUT_DETAILS_AGE_MS) return;
+    await asBackend(`mutation($id: uuid!) { decide_payout(args: { p_payout: $id, p_actor: null, p_decision: "approve" }) { id } }`, { id: payoutId });
+    await sendApprovedPayout(null, payoutId);
+  } catch (error) {
+    console.error("An automatic payout could not be sent, so it waits for an admin", error instanceof Error ? error.message : error);
+  }
+};
+
+/** A seller or vet asks to be paid out, to the details saved in their settings. The database makes sure it is never more than their wallet has free. */
 export const requestPayout = async (session: Session | null, raw: unknown): Promise<PayoutRequestResult> => {
   const owner = session && walletOwner(session);
   if (!owner) return { ok: false, error: "Only sellers and vets have a wallet to pay out." };
   const parsed = payoutRequestSchema.safeParse(raw);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    return { ok: false, error: issue.message, field: issue.path[0] === "phone" ? "phone" : "amount" };
-  }
-  const mobile = mobileOf(parsed.data.phone)!;
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message, field: "amount" };
+
+  const saved = await getPayoutAccount(session.userId);
+  if (!saved) return { ok: false, error: "Add where you want to be paid in Settings first.", field: "details" };
+  const mobile = saved.method === "mobile_money" ? mobileOf(saved.mobileNumber ?? "") : undefined;
+  if (saved.method === "mobile_money" && !mobile) return { ok: false, error: "The mobile money number in your payout details is not valid. Update it in Settings.", field: "details" };
+
   const minimum = (await getSettings()).payoutMin;
   if (parsed.data.amount < minimum) return { ok: false, error: `The smallest payout is ${minimum.toLocaleString("en-US")}.`, field: "amount" };
-  const fee = feeOf(await payoutFeeRule(mobile.method), parsed.data.amount);
+  // A bank transfer is sent by eFarm's team by hand, so there is no gateway fee to show.
+  const fee = mobile ? feeOf(await payoutFeeRule(mobile.method), parsed.data.amount) : 0;
   if (parsed.data.amount <= fee) return { ok: false, error: `The payout fee is RWF ${fee.toLocaleString("en-US")}. Ask for more than that.`, field: "amount" };
   try {
     const created = await asBackend<{ request_payout: { id: string }[] }>(
       `mutation($s: uuid, $v: uuid, $amount: numeric!, $account: String!) { request_payout(args: { p_seller: $s, p_vet: $v, p_amount: $amount, p_account: $account }) { id } }`,
-      { s: owner.seller, v: owner.vet, amount: parsed.data.amount, account: mobileOf(parsed.data.phone)?.msisdn },
+      { s: owner.seller, v: owner.vet, amount: parsed.data.amount, account: mobile ? mobile.msisdn : describePayoutAccount(saved) },
     );
-    // The fee is fixed when the request is made, so the person is paid exactly what they were shown.
-    await asBackend(`mutation($id: uuid!, $fee: numeric!) { update_payouts_by_pk(pk_columns: { id: $id }, _set: { fee: $fee }) { id } }`, { id: created.request_payout[0].id, fee });
+    const id = created.request_payout[0].id;
+    // The fee and the details are fixed when the request is made, so the person is paid exactly what they were shown, where they said.
+    await asBackend(`mutation($id: uuid!, $fee: numeric!, $method: String!, $bank: jsonb) { update_payouts_by_pk(pk_columns: { id: $id }, _set: { fee: $fee, method: $method, bank_details: $bank }) { id } }`, {
+      id,
+      fee,
+      method: saved.method,
+      bank: saved.method === "bank" ? { accountName: saved.accountName, bankName: saved.bankName, bankCountry: saved.bankCountry, accountNumber: saved.accountNumber, swiftCode: saved.swiftCode, branch: saved.branch } : null,
+    });
+    notifyPayout(id, "requested");
+    await sendAutomatically(id, saved, mobile, parsed.data.amount);
     return { ok: true };
   } catch (error) {
     if (error instanceof HasuraError && /insufficient_balance/.test(error.message)) return { ok: false, error: "That is more than your wallet has free to pay out.", field: "amount" };
@@ -686,33 +739,36 @@ export interface MyPayouts {
   fees: { mtn: FeeRule; airtel: FeeRule };
   /** The smallest amount that can be asked for. */
   minAmount: number;
-  /** Where the last payout went, so the form can be filled in. */
-  lastAccount?: string;
-  recent: { id: string; amount: number; fee: number; status: PayoutRow["status"]; requestedAt: string; account?: string; failure?: string }[];
+  /** Mobile money payouts below this amount are sent at once. */
+  autoBelow: number;
+  saved?: { method: "mobile_money" | "bank"; label: string; network?: "mtn" | "airtel" };
+  recent: { id: string; amount: number; fee: number; status: PayoutRow["status"]; requestedAt: string; account?: string; method: "mobile_money" | "bank"; failure?: string }[];
 }
 
 export const getMyPayouts = async (session: Session): Promise<MyPayouts> => {
   const owner = walletOwner(session);
-  if (!owner) return { requestable: 0, fees: { mtn: { flat: 0, rate: 0 }, airtel: { flat: 0, rate: 0 } }, minAmount: 0, recent: [] };
+  if (!owner) return { requestable: 0, fees: { mtn: { flat: 0, rate: 0 }, airtel: { flat: 0, rate: 0 } }, minAmount: 0, autoBelow: 0, recent: [] };
   const ownerWhere = owner.seller ? { seller_id: { _eq: owner.seller } } : { vet_id: { _eq: owner.vet } };
   const data = await asBackend<{
     wallet_transactions_aggregate: { aggregate: { sum: { amount: string | number | null } | null } };
-    payouts: { id: string; amount: string | number; fee: string | number; status: PayoutRow["status"]; requested_at: string; destination_account: string | null; failure_code: string | null }[];
+    payouts: { id: string; amount: string | number; fee: string | number; method: "mobile_money" | "bank"; status: PayoutRow["status"]; requested_at: string; destination_account: string | null; failure_code: string | null }[];
   }>(
     `query($w: wallet_transactions_bool_exp!, $p: payouts_bool_exp!) {
       wallet_transactions_aggregate(where: { _and: [$w, { status: { _eq: "completed" } }] }) { aggregate { sum { amount } } }
-      payouts(where: $p, order_by: { requested_at: desc }, limit: 10) { id amount fee status requested_at destination_account failure_code }
+      payouts(where: $p, order_by: { requested_at: desc }, limit: 10) { id amount fee method status requested_at destination_account failure_code }
     }`,
     { w: ownerWhere, p: ownerWhere },
   );
+  const saved = await getPayoutAccount(session.userId);
   const balance = Number(data.wallet_transactions_aggregate.aggregate.sum?.amount ?? 0);
   const open = data.payouts.filter((p) => ["pending", "approved", "processing"].includes(p.status)).reduce((n, p) => n + Number(p.amount), 0);
   return {
     requestable: Math.max(0, balance - open),
     fees: { mtn: await payoutFeeRule("mtn"), airtel: await payoutFeeRule("airtel") },
     minAmount: (await getSettings()).payoutMin,
-    lastAccount: data.payouts.find((p) => p.destination_account)?.destination_account ?? undefined,
-    recent: data.payouts.map((p) => ({ id: p.id, amount: Number(p.amount), fee: Number(p.fee), status: p.status, requestedAt: p.requested_at, account: p.destination_account ?? undefined, failure: p.failure_code ?? undefined })),
+    autoBelow: (await getSettings()).payoutAutoBelow,
+    saved: saved ? { method: saved.method, label: describePayoutAccount(saved), network: saved.mobileNetwork } : undefined,
+    recent: data.payouts.map((p) => ({ id: p.id, amount: Number(p.amount), fee: Number(p.fee), method: p.method, status: p.status, requestedAt: p.requested_at, account: p.destination_account ?? undefined, failure: p.failure_code ?? undefined })),
   };
 };
 

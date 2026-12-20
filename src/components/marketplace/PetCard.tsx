@@ -52,7 +52,7 @@ export default function PetCard({ pet }: { pet: Pet }) {
           </span>
         </div>
         <p className="text-xs sm:text-sm text-neutral-600 mt-0.5 truncate sm:whitespace-normal pr-8 sm:pr-0">
-          {pet.breed} · {pet.age} · {pet.gender}
+          {[pet.breed, pet.age, pet.gender].filter(Boolean).join(" · ")}
         </p>
         <p className="flex items-center gap-1 text-xs sm:text-sm text-neutral-500 mt-1 sm:mt-2">
           <MapPin className="w-4 h-4 text-primary-600" />

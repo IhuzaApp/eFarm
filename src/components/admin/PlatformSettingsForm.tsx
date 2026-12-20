@@ -70,6 +70,8 @@ const sections: { title: string; description: string; fields: Field[] }[] = [
     description: "What the gateway charges to send money out. It is passed on to the seller or vet, who sees it before asking.",
     fields: [
       { key: "payoutMin", label: "Smallest payout", unit: "RWF" },
+      { key: "payoutAutoBelow", label: "Sent automatically below", unit: "RWF", hint: "A mobile money payout smaller than this is sent by eFarm as soon as it is asked for. From this amount up, an admin reviews it first. A bank account is always paid by hand." },
+      { key: "payoutPlatformMax", label: "Most eFarm sends in one payout", unit: "RWF", hint: "Above this, the payout is made by hand outside eFarm (bank or phone) and marked as sent here." },
       { key: "azampayPayoutFlat", label: "AzamPay payout: fixed part", unit: "RWF" },
       { key: "azampayPayoutPct", label: "AzamPay payout: share of the amount", unit: "%", step: "0.01" },
       { key: "pawapayMtnPayoutFlat", label: "PawaPay MTN payout: fixed part", unit: "RWF" },

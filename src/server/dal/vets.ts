@@ -2,6 +2,7 @@ import "server-only";
 import { codeMatches, decryptCode } from "@/server/crypto";
 import { MAX_CODE_ATTEMPTS, formatCode, normalizeCode } from "@/lib/escrow";
 import { HasuraError, asBackend, asRole, publicActor } from "@/server/hasura";
+import { notifyBookingDecision } from "@/server/notify";
 import { refundForTarget } from "@/server/dal/payments";
 import { getSettings } from "@/server/dal/settings";
 import { openAnimalForVet, type LookupResult } from "@/server/dal/registry";
@@ -49,13 +50,13 @@ const toListing = (u: VetRow): VetListing => ({
   services: u.vet_services.map((s) => ({ id: s.id, name: s.name, description: s.description ?? undefined, fee: Number(s.fee), durationMinutes: s.duration_minutes })),
 });
 
-/** Approved vets, optionally only those who treat one kind of animal. */
+/** Approved vets who have listed a service, optionally only those who treat one kind of animal. A vet with nothing to book is not shown. */
 export const listVetListings = async (specialty?: string): Promise<VetListing[]> => {
   const data = await asRole<{ users: VetRow[] }>(
     publicActor,
     `{ users(where: { role: { _eq: "veterinarian" } }, order_by: { full_name: asc }) { ${vetFields} } }`,
   );
-  const all = data.users.map(toListing);
+  const all = data.users.map(toListing).filter((v) => v.services.length > 0);
   return specialty && (specialtyKeys as string[]).includes(specialty) ? all.filter((v) => v.specialties.includes(specialty as SpecialtyKey)) : all;
 };
 
@@ -263,6 +264,7 @@ export const decideBooking = async (session: Session, number: string, decision: 
     );
     // A declined visit returns the paid fee to the customer through the gateway.
     if (decision === "decline") await refundForTarget({ bookingId: booking.id });
+    notifyBookingDecision(number, decision);
     return decision === "confirm" ? "confirmed" : "declined";
   } catch (error) {
     if (error instanceof HasuraError) {

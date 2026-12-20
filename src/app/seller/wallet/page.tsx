@@ -6,7 +6,6 @@ import { formatDate } from "@/lib/farm";
 import { cn, formatMoney } from "@/lib/utils";
 import { getSellerWallet } from "@/server/dal/orders";
 import { getMyPayouts } from "@/server/dal/payments";
-import { getProfile } from "@/server/dal/profile";
 import { getSettings } from "@/server/dal/settings";
 import { requireSession } from "@/server/session";
 
@@ -14,7 +13,7 @@ const statusLabel = { pending: "Pending", completed: "Completed", failed: "Faile
 
 export default async function WalletPage() {
   const session = await requireSession("seller");
-  const [wallet, payouts, profile, settings] = await Promise.all([getSellerWallet(session), getMyPayouts(session), getProfile(session), getSettings()]);
+  const [wallet, payouts, settings] = await Promise.all([getSellerWallet(session), getMyPayouts(session), getSettings()]);
   const max = Math.max(1, ...wallet.monthly.map((m) => m.amount));
 
   return (
@@ -27,7 +26,7 @@ export default async function WalletPage() {
         <p className="text-5xl font-extrabold tracking-tight mt-1">{formatMoney(wallet.available)}</p>
         <p className="mt-2 text-sm text-primary-50 flex items-center gap-1.5"><Clock className="w-4 h-4" /> {formatMoney(wallet.pending)} pending, released after the buyer confirms</p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <PayoutRequest requestable={payouts.requestable} fees={payouts.fees} minAmount={payouts.minAmount} defaultPhone={payouts.lastAccount ?? profile?.phone} />
+          <PayoutRequest requestable={payouts.requestable} fees={payouts.fees} minAmount={payouts.minAmount} autoBelow={payouts.autoBelow} saved={payouts.saved} settingsHref="/seller/settings" />
           <button className="rounded-full bg-white/15 hover:bg-white/25 transition-colors px-6 py-2.5 text-sm font-semibold inline-flex items-center gap-2"><Download className="w-4 h-4" /> Export statement</button>
         </div>
         {payouts.requestable < wallet.available && <p className="mt-3 text-xs text-primary-100">{formatMoney(wallet.available - payouts.requestable)} is already part of a payout that is waiting or being sent.</p>}

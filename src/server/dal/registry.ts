@@ -1,6 +1,7 @@
 import "server-only";
 import { MAX_INDIVIDUAL_YOUNG, describeRecord, safetyNoteSchema, sameName, standardVaccines, type RecordInput } from "@/lib/records";
 import { asBackend, asRole } from "@/server/hasura";
+import { notifyAccountDecision, notifyAnimalReview } from "@/server/notify";
 import { animalCovers, listAnimalMedia } from "@/server/dal/media";
 import { actorOf, canBuy, personalActorOf, type Session } from "@/server/session";
 import type {
@@ -643,6 +644,7 @@ export const setAnimalVerification = async (session: Session, publicId: string, 
 
   const action = { verified: "Verified animal for sale", rejected: "Rejected animal for sale", pending: "Reopened animal for sale" }[status];
   await audit(session, action, `${publicId}, ${animal.name}`, "Animals");
+  if (status === "verified" || status === "rejected") notifyAnimalReview(publicId, status);
   return { ok: true };
 };
 
@@ -657,5 +659,6 @@ export const setVetStatus = async (session: Session, userId: string, status: "ac
   if (!vet) return false;
   const action = { active: "Approved veterinarian", rejected: "Rejected veterinarian", suspended: "Suspended veterinarian", pending: "Reopened veterinarian application" }[status];
   await audit(session, action, vet.full_name, "Veterinarians");
+  if (status === "active" || status === "rejected") notifyAccountDecision(userId, "vet", status === "active");
   return true;
 };

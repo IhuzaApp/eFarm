@@ -7,7 +7,11 @@ import { confirmPassword } from "@/server/dal/reauth";
 import { actorOf, type Session } from "@/server/session";
 import { getSettings } from "@/server/dal/settings";
 import { mobileOf } from "@/lib/payments";
+import { notifyPayout } from "@/server/notify";
+import { getPayoutAccount } from "@/server/dal/payoutAccounts";
 import type { FeeEntry, FinanceData, LedgerEntry, MoneyResult, PayoutRow, WalletRow } from "@/lib/finance";
+
+type PayoutBank = { accountName: string; bankName: string; bankCountry: string; accountNumber: string; swiftCode: string; branch?: string };
 
 /** Everything here is for administrators only. Each function checks the role first, and anything that moves money then asks for the password. */
 
@@ -55,7 +59,7 @@ export const getFinanceData = async (session: Session): Promise<FinanceData | nu
       booking_number: string; fee: string | number; paid_amount: string | number | null; status: string; payment_status: string; paid_at: string; updated_at: string; service_name: string; failed_attempts: number;
       customer: { full_name: string }; vet: { id: string; full_name: string };
     }[];
-    payouts: { id: string; amount: string | number; fee: string | number; status: PayoutRow["status"]; requested_at: string; resolved_at: string | null; destination_account: string | null; failure_code: string | null; seller: { name: string } | null; vet: { full_name: string } | null }[];
+    payouts: { id: string; amount: string | number; fee: string | number; method: "mobile_money" | "bank"; bank_details: PayoutBank | null; status: PayoutRow["status"]; requested_at: string; resolved_at: string | null; destination_account: string | null; failure_code: string | null; seller: { name: string } | null; vet: { full_name: string } | null }[];
     sellers: { id: string; name: string; user: { email: string } | null }[];
     users: { id: string; full_name: string; email: string }[];
   }>(
@@ -69,7 +73,7 @@ export const getFinanceData = async (session: Session): Promise<FinanceData | nu
       vet_bookings(where: { paid_at: { _is_null: false } }, limit: 20000) {
         booking_number fee paid_amount status payment_status paid_at updated_at service_name failed_attempts customer { full_name } vet { id full_name }
       }
-      payouts(order_by: { requested_at: desc }, limit: 5000) { id amount fee status requested_at resolved_at destination_account failure_code seller { name } vet { full_name } }
+      payouts(order_by: { requested_at: desc }, limit: 5000) { id amount fee method bank_details status requested_at resolved_at destination_account failure_code seller { name } vet { full_name } }
       sellers(order_by: { name: asc }) { id name user { email } }
       users(where: { role: { _eq: "veterinarian" }, status: { _eq: "active" } }, order_by: { full_name: asc }) { id full_name email }
     }`,
@@ -198,11 +202,16 @@ export const getFinanceData = async (session: Session): Promise<FinanceData | nu
     if (p.status === "paid" && Number(p.fee) > 0) fees.push({ id: `pf:${p.id}`, at: p.resolved_at ?? p.requested_at, kind: "payout_fee", amount: Number(p.fee), reference: `PO-${p.id.slice(0, 6).toUpperCase()}` });
   }
 
+  const platformMax = (await getSettings()).payoutPlatformMax;
   const payouts: PayoutRow[] = data.payouts.map((p) => ({
     id: p.id, code: `PO-${p.id.slice(0, 6).toUpperCase()}`, ownerName: p.seller?.name ?? p.vet?.full_name ?? "Unknown", ownerKind: p.seller ? "seller" : "vet",
     amount: Number(p.amount), fee: Number(p.fee), status: p.status, requestedAt: p.requested_at, resolvedAt: p.resolved_at ?? undefined,
-    account: p.destination_account ? `${"*".repeat(Math.max(p.destination_account.length - 4, 0))}${p.destination_account.slice(-4)}` : undefined,
+    account: p.method === "bank" ? p.destination_account ?? undefined : p.destination_account ? `${"*".repeat(Math.max(p.destination_account.length - 4, 0))}${p.destination_account.slice(-4)}` : undefined,
     failure: p.failure_code ?? undefined,
+    method: p.method,
+    network: p.method === "mobile_money" ? mobileOf(p.destination_account ?? "")?.method : undefined,
+    overLimit: Number(p.amount) > platformMax,
+    bank: p.method === "bank" && p.bank_details && (p.status === "pending" || p.status === "approved") ? { accountName: p.bank_details.accountName, bankName: p.bank_details.bankName, bankCountry: p.bank_details.bankCountry, accountNumber: p.bank_details.accountNumber, swiftCode: p.bank_details.swiftCode, branch: p.bank_details.branch } : undefined,
   }));
 
   return { wallets: [...wallets.values()].sort((a, b) => b.available - a.available || a.name.localeCompare(b.name)), payouts, ledger, fees, heldBookings, refunds: await listRefundsNeedingAttention(session) };
@@ -257,17 +266,37 @@ export const resolveVetBookingPayment = async (session: Session | null, number: 
 const fromSend = (result: Awaited<ReturnType<typeof sendPayout>>): MoneyResult =>
   result === "paid" ? "done" : result === "sent" ? "sending" : result;
 
-/** Approves or rejects a payout request, or sends an approved one to the owner's MTN number through the gateway. */
-export const decidePayoutRequest = async (session: Session | null, payoutId: string, decision: "approve" | "pay" | "reject", password: unknown): Promise<MoneyResult> => {
-  if (!uuid.safeParse(payoutId).success || !["approve", "pay", "reject"].includes(decision)) return "invalid";
+export type PayoutDecision = "approve" | "send_azampay" | "send_pawapay" | "manual" | "reject";
+const payoutDecisions: PayoutDecision[] = ["approve", "send_azampay", "send_pawapay", "manual", "reject"];
+
+/**
+ * Approves or rejects a payout request. An approved one is either sent through AzamPay or PawaPay (never more than the platform limit),
+ * or paid by hand: the admin makes the transfer to the phone or bank outside eFarm and then marks it as sent here, which takes the money out of the wallet.
+ */
+export const decidePayoutRequest = async (session: Session | null, payoutId: string, decision: PayoutDecision, password: unknown): Promise<MoneyResult> => {
+  if (!uuid.safeParse(payoutId).success || !payoutDecisions.includes(decision)) return "invalid";
   const stop = await gate(session, password);
   if (stop) return stop;
-  if (decision === "pay") return fromSend(await sendPayout(session!, payoutId));
+  const found = await asBackend<{ payouts_by_pk: { method: string; status: string; fee: string | number } | null }>(`query($id: uuid!) { payouts_by_pk(id: $id) { method status fee } }`, { id: payoutId });
+  const payout = found.payouts_by_pk;
+  if (!payout) return "not-actionable";
+
+  if (decision === "send_azampay" || decision === "send_pawapay") return fromSend(await sendPayout(session!, payoutId, decision === "send_azampay" ? "azampay" : "pawapay"));
+
   try {
+    if (decision === "manual") {
+      // Nothing went through a gateway, so there is no gateway fee: the person gets the full amount.
+      if (payout.status === "pending") {
+        await asBackend(`mutation($id: uuid!, $actor: uuid!) { decide_payout(args: { p_payout: $id, p_actor: $actor, p_decision: "approve" }) { id } }`, { id: payoutId, actor: session!.userId });
+      }
+      if (Number(payout.fee) !== 0) await asBackend(`mutation($id: uuid!) { update_payouts_by_pk(pk_columns: { id: $id }, _set: { fee: 0 }) { id } }`, { id: payoutId });
+    }
     await asBackend(
       `mutation($id: uuid!, $actor: uuid!, $d: String!) { decide_payout(args: { p_payout: $id, p_actor: $actor, p_decision: $d }) { id } }`,
-      { id: payoutId, actor: session!.userId, d: decision },
+      { id: payoutId, actor: session!.userId, d: decision === "manual" ? "pay" : decision },
     );
+    if (decision === "reject") notifyPayout(payoutId, "rejected");
+    if (decision === "manual") notifyPayout(payoutId, "paid");
     return "done";
   } catch (error) {
     const m = messageOf(error);
@@ -276,21 +305,26 @@ export const decidePayoutRequest = async (session: Session | null, payoutId: str
     throw error;
   }
 };
-
 /** Pays a wallet out in one step, to the MTN number on the owner's account. The amount can never be more than the wallet has free. */
 export const payOutWallet = async (session: Session | null, kind: "seller" | "vet", ownerId: string, amount: unknown, password: unknown): Promise<MoneyResult> => {
   const value = typeof amount === "number" ? Math.round(amount) : NaN;
   if ((kind !== "seller" && kind !== "vet") || !uuid.safeParse(ownerId).success || !(value >= 1) || value > 1_000_000_000) return "invalid";
   const stop = await gate(session, password);
   if (stop) return stop;
+  // The platform sends up to its limit. Anything bigger is paid by hand and marked as sent on the Payouts tab.
+  if (value > (await getSettings()).payoutPlatformMax) return "too-large";
 
-  const owner = await asBackend<{ sellers_by_pk?: { user: { phone: string | null } | null } | null; users_by_pk?: { phone: string | null } | null }>(
+  const owner = await asBackend<{ sellers_by_pk?: { user: { id: string; phone: string | null } | null } | null; users_by_pk?: { id: string; phone: string | null } | null }>(
     kind === "seller"
-      ? `query($id: uuid!) { sellers_by_pk(id: $id) { user { phone } } }`
-      : `query($id: uuid!) { users_by_pk(id: $id) { phone } }`,
+      ? `query($id: uuid!) { sellers_by_pk(id: $id) { user { id phone } } }`
+      : `query($id: uuid!) { users_by_pk(id: $id) { id phone } }`,
     { id: ownerId },
   );
-  const account = mobileOf((kind === "seller" ? owner.sellers_by_pk?.user?.phone : owner.users_by_pk?.phone) ?? "")?.msisdn;
+  const person = kind === "seller" ? owner.sellers_by_pk?.user : owner.users_by_pk;
+  // Money goes where the person said in their payout details. A bank account cannot be paid in one step: use their payout request instead.
+  const saved = person ? await getPayoutAccount(person.id) : undefined;
+  if (saved?.method === "bank") return "no-account";
+  const account = mobileOf((saved?.mobileNumber ?? person?.phone) ?? "")?.msisdn;
   if (!account) return "no-account";
 
   let payoutId: string;

@@ -1,7 +1,7 @@
 /** What the admin Finance page shows. Built on the server from wallets, payments held, payouts and the ledger. */
 
 export type MoneyResult =
-  | "done" | "sending" | "wrong-password" | "locked" | "not-actionable" | "insufficient" | "invalid" | "no-account" | "failed" | "unavailable";
+  | "done" | "sending" | "wrong-password" | "locked" | "not-actionable" | "insufficient" | "invalid" | "no-account" | "failed" | "unavailable" | "too-large" | "wrong-gateway";
 
 /** Which side of the money an entry is on, so totals can be added up without double counting. */
 export type LedgerGroup = "in" | "fee" | "payout" | "refund" | "escrow";
@@ -58,6 +58,14 @@ export interface PayoutRow {
   account?: string;
   /** Why the last try failed, when it did. */
   failure?: string;
+  /** Mobile money is sent through a gateway. A bank transfer is sent by an admin by hand. */
+  method: "mobile_money" | "bank";
+  /** The mobile money network of the number, so an Airtel payout is never offered to AzamPay. */
+  network?: "mtn" | "airtel";
+  /** More than eFarm sends through a gateway in one payout, so it has to be sent by hand. */
+  overLimit: boolean;
+  /** The bank details to pay, only while the payout is still waiting to be paid. */
+  bank?: { accountName: string; bankName: string; bankCountry: string; accountNumber: string; swiftCode: string; branch?: string };
 }
 
 /** A payment being returned through the gateway, or one whose return failed and needs a person. */

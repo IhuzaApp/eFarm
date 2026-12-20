@@ -49,6 +49,11 @@ export const forgotSchema = z.object({
   email: z.string().trim().toLowerCase().min(1, "Enter your email").email("Enter a valid email").max(120),
 });
 
+export const verifyEmailSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(120),
+  code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code from your email"),
+});
+
 export const resetSchema = z
   .object({ token: z.string().min(20).max(100), password: passwordRules, confirm: z.string() })
   .refine((d) => d.password === d.confirm, { path: ["confirm"], message: "Passwords don't match" });

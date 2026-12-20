@@ -54,6 +54,17 @@ export default function PersonDetail({ person, files, back, view, selfId }: { pe
           ]} />
         </Panel>
       )}
+      {(vet || seller) && (
+        <Panel title="Payout details" description="Where this person asked to be paid. Check these before you send money.">
+          {person.payout ? (
+            <Facts rows={person.payout.method === "bank"
+              ? [["Method", "Bank account"], ["Account name", person.payout.accountName], ["Bank", `${person.payout.bankName}, ${person.payout.bankCountry}`], ["Account number", person.payout.accountNumber], ["SWIFT / BIC", person.payout.swiftCode], ["Branch", person.payout.branch]]
+              : [["Method", person.payout.mobileNetwork === "airtel" ? "Airtel Money" : "MTN Mobile Money"], ["Account name", person.payout.accountName], ["Number", person.payout.mobileNumber]]} />
+          ) : (
+            <p className="text-sm text-slate-500">No payout details added yet.</p>
+          )}
+        </Panel>
+      )}
     </div>
   );
 

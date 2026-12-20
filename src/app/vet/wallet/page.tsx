@@ -4,7 +4,6 @@ import PayoutRequest, { PayoutHistory } from "@/components/payments/PayoutReques
 import { formatDate } from "@/lib/farm";
 import { cn, formatMoney } from "@/lib/utils";
 import { getMyPayouts } from "@/server/dal/payments";
-import { getProfile } from "@/server/dal/profile";
 import { getVetWallet } from "@/server/dal/vets";
 import { requireSession } from "@/server/session";
 
@@ -12,7 +11,7 @@ export const metadata = { title: "Wallet | eFarm" };
 
 export default async function VetWalletPage() {
   const session = await requireSession("vet");
-  const [wallet, payouts, profile] = await Promise.all([getVetWallet(session), getMyPayouts(session), getProfile(session)]);
+  const [wallet, payouts] = await Promise.all([getVetWallet(session), getMyPayouts(session)]);
 
   return (
     <div className="space-y-6">
@@ -24,7 +23,7 @@ export default async function VetWalletPage() {
         <p className="mt-1 text-5xl font-extrabold tracking-tight">{formatMoney(wallet.balance)}</p>
         <p className="mt-2 flex items-center gap-1.5 text-sm text-primary-50"><Clock className="h-4 w-4" aria-hidden /> {formatMoney(wallet.pending)} held, released when a customer gives you their code</p>
         <div className="mt-6">
-          <PayoutRequest requestable={payouts.requestable} fees={payouts.fees} minAmount={payouts.minAmount} defaultPhone={payouts.lastAccount ?? profile?.phone} />
+          <PayoutRequest requestable={payouts.requestable} fees={payouts.fees} minAmount={payouts.minAmount} autoBelow={payouts.autoBelow} saved={payouts.saved} settingsHref="/vet/settings" />
         </div>
       </section>
 

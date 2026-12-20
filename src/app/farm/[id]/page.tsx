@@ -40,7 +40,7 @@ async function FarmListingDetails({ params }: { params: Promise<{ id: string }> 
   const facts: [string, string][] = [
     ["Animal", category?.name ?? "Livestock"],
     ["Breed", listing.breed],
-    ["Age", listing.ageText],
+    ["Age", listing.ageText || "Not stated"],
     ...(listing.type === "individual" ? ([["Gender", listing.gender], ["Purpose", listing.purpose]] as [string, string][]) : []),
     ["Minimum order", listing.type === "individual" ? "1" : minOrderOf(listing).toLocaleString("en-US")],
     ["Location", `${listing.farm.district} (approximate)`],

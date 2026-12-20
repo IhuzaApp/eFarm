@@ -33,7 +33,7 @@ export default function BookingForm({ vet, minDate, maxDate, minLeadHours }: { v
   const [urgent, setUrgent] = useState(false);
 
   const service = vet.services.find((s) => s.id === serviceId);
-  const kinds = specialties.filter((s) => vet.specialties.includes(s.key));
+  const kinds = vet.specialties.length ? specialties.filter((s) => vet.specialties.includes(s.key)) : specialties;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

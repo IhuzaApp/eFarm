@@ -1,6 +1,6 @@
 "use server";
 
-import { decidePayoutRequest, payOutWallet, releaseOrRefundOrder, resolveVetBookingPayment, checkPayoutStatus, retryGatewayRefund } from "@/server/dal/finance";
+import { decidePayoutRequest, type PayoutDecision, payOutWallet, releaseOrRefundOrder, resolveVetBookingPayment, checkPayoutStatus, retryGatewayRefund } from "@/server/dal/finance";
 import { getSession } from "@/server/session";
 import type { MoneyResult } from "@/lib/finance";
 
@@ -19,8 +19,8 @@ export async function resolveVetPaymentAction(number: string, decision: "release
   return resolveVetBookingPayment(await getSession(), number, decision, password);
 }
 
-/** Approves, pays or rejects a payout request. */
-export async function decidePayoutAction(payoutId: string, decision: "approve" | "pay" | "reject", password: string): Promise<MoneyResult> {
+/** Approves or rejects a payout request, sends it through a gateway, or marks it as paid by hand. */
+export async function decidePayoutAction(payoutId: string, decision: PayoutDecision, password: string): Promise<MoneyResult> {
   return decidePayoutRequest(await getSession(), payoutId, decision, password);
 }
 

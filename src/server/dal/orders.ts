@@ -4,6 +4,7 @@ import { MAX_CODE_ATTEMPTS } from "@/lib/escrow";
 import { validatePreferredDate } from "@/lib/farm";
 import { orderRequestSchema, type ListingDeliveryOption, type OrderRequestInput, type PlaceOrderResult } from "@/lib/order-request";
 import { HasuraError, asBackend, asRole } from "@/server/hasura";
+import { notifyOrderDecision, notifyOrderRequested } from "@/server/notify";
 import { expireUnpaidOrders } from "@/server/dal/reservations";
 import { getSettings } from "@/server/dal/settings";
 import { actorOf, canBuy, personalActorOf, type Session } from "@/server/session";
@@ -241,6 +242,7 @@ export const decideOrder = async (session: Session, orderNumber: string, decisio
       `mutation($n: String!, $me: uuid!, $d: String!) { decide_order(args: { p_order_number: $n, p_seller_user: $me, p_decision: $d }) { id status } }`,
       { n: orderNumber, me: session.userId, d: decision },
     );
+    notifyOrderDecision(orderNumber, decision, (await getSettings()).reservationPayHours);
     return "done";
   } catch (error) {
     if (error instanceof HasuraError && /not_enough_stock/.test(error.message)) return "not-enough-stock";
@@ -352,6 +354,7 @@ export const placeOrder = async (session: Session | null, raw: unknown): Promise
       },
     },
   );
+  notifyOrderRequested(created.insert_orders_one.order_number);
   return { ok: true, orderNumber: created.insert_orders_one.order_number };
 };
 

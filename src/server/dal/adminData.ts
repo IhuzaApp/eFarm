@@ -1,6 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { asBackend } from "@/server/hasura";
+import { notifyAccountDecision } from "@/server/notify";
+import { getPayoutAccount } from "@/server/dal/payoutAccounts";
 import type { Session } from "@/server/session";
 import { formatMoney } from "@/lib/utils";
 import { getSettings } from "@/server/dal/settings";
@@ -62,8 +64,8 @@ export const setSellerStatus = async (session: Session | null, sellerId: unknown
   const next = z.enum(["pending", "verified", "rejected", "suspended"]).safeParse(status);
   if (!id.success || !next.success) return { ok: false, message: "Something went wrong. Reload and try again." };
 
-  const result = await asBackend<{ update_sellers: { returning: { name: string }[] } }>(
-    `mutation($id: uuid!, $status: String!, $at: timestamptz) { update_sellers(where: { id: { _eq: $id } }, _set: { verification_status: $status, verified_at: $at }) { returning { name } } }`,
+  const result = await asBackend<{ update_sellers: { returning: { name: string; user_id: string }[] } }>(
+    `mutation($id: uuid!, $status: String!, $at: timestamptz) { update_sellers(where: { id: { _eq: $id } }, _set: { verification_status: $status, verified_at: $at }) { returning { name user_id } } }`,
     { id: id.data, status: next.data, at: next.data === "verified" ? new Date().toISOString() : null },
   );
   const seller = result.update_sellers.returning[0];
@@ -77,6 +79,7 @@ export const setSellerStatus = async (session: Session | null, sellerId: unknown
     );
   }
   await audit(session, sellerActions[next.data], seller.name, "Sellers");
+  if (next.data === "verified" || next.data === "rejected") notifyAccountDecision(seller.user_id, "seller", next.data === "verified");
   return { ok: true };
 };
 
@@ -331,9 +334,11 @@ export const getAdminPerson = async (session: Session, key: { userId?: string; s
     { id: u.id },
   );
   const s = u.sellers[0];
+  const payout = u.role === "seller" || u.role === "veterinarian" ? await getPayoutAccount(u.id) : undefined;
   return {
     id: u.id, name: u.full_name, email: u.email, phone: u.phone, city: u.city, role: u.role, status: u.status, joined: u.created_at, lastActive: u.last_active_at,
     orders: u.orders_aggregate.aggregate.count,
+    payout,
     identity: check.identity_checks[0] ? { type: check.identity_checks[0].id_type, number: check.identity_checks[0].id_number } : undefined,
     vet: u.vet_profile
       ? { clinic: u.vet_profile.clinic, licence: u.vet_profile.licence_number, district: u.vet_profile.district, lookups: u.lookups.aggregate.count, recent: u.recent.map((r) => ({ animalId: r.animal.public_id, animalName: r.animal.name, at: r.accessed_at })) }

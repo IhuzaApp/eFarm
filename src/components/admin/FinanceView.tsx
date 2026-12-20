@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Banknote, Check, Download, Eye, Landmark, Lock, RefreshCw, Undo2, Wallet, X } from "lucide-react";
 import { revealAdminCodeAction } from "@/app/actions/escrow";
+import type { PayoutDecision } from "@/server/dal/finance";
 import { checkPayoutAction, decidePayoutAction, payOutWalletAction, resolveOrderPaymentAction, resolveVetPaymentAction, retryRefundAction } from "@/app/actions/finance";
 import { AreaChart, BarList, chartColors } from "@/components/admin/charts";
 import ConfirmWithPassword, { type ConfirmRequest } from "@/components/admin/ConfirmWithPassword";
@@ -15,6 +16,15 @@ import { cn, formatMoney, formatMoneyShort } from "@/lib/utils";
 import type { HeldPayment, PaymentState } from "@/types/orders";
 
 type Tab = "overview" | "held" | "wallets" | "payouts" | "transactions";
+
+const bankLines = (b: NonNullable<PayoutRow["bank"]>): [string, string][] => [
+  ["Bank", `${b.bankName}, ${b.bankCountry}`],
+  ["Account name", b.accountName],
+  ["Account number", b.accountNumber],
+  ["SWIFT / BIC", b.swiftCode],
+  ...(b.branch ? [["Branch", b.branch] as [string, string]] : []),
+];
+
 
 const escrowTone: Record<PaymentState, Tone> = { held: "info", released: "success", refunded: "neutral" };
 const escrowLabel: Record<PaymentState, string> = { held: "Held", released: "Released", refunded: "Refunded" };
@@ -32,6 +42,8 @@ const resultText: Record<MoneyResult, string> = {
   "no-account": "There is no MTN or Airtel Rwanda number for this person. Ask them to request the payout with one.",
   failed: "The gateway could not complete that. The money was not moved, and the reason is shown on the row.",
   unavailable: "The payment gateway is not available right now. Nothing was sent.",
+  "too-large": "That is more than eFarm sends through a gateway in one payout (see Settings). Send it by hand from your own account, then choose Sent by hand.",
+  "wrong-gateway": "Airtel numbers can only be paid through PawaPay. Choose PawaPay, or send it by hand.",
 };
 
 const sum = (rows: LedgerEntry[], pick: (e: LedgerEntry) => boolean): number => rows.filter(pick).reduce((n, e) => n + e.amount, 0);
@@ -152,16 +164,38 @@ export default function FinanceView({ data, escrows, nowIso }: Props) {
       run: (password) => resolveVetPaymentAction(b.number, decision, password),
     });
 
-  const askPayout = (p: PayoutRow, decision: "approve" | "pay" | "reject") =>
+  const askPayout = (p: PayoutRow, decision: PayoutDecision) => {
+    const gatewayName = decision === "send_azampay" ? "AzamPay" : "PawaPay";
+    const bank = p.method === "bank";
+    const destination: [string, string][] = bank && p.bank ? bankLines(p.bank) : p.account ? [["Mobile money", p.account]] : [];
+    const titles: Record<PayoutDecision, string> = {
+      approve: "Approve this payout?",
+      reject: "Reject this payout?",
+      send_azampay: "Send this payout with AzamPay?",
+      send_pawapay: "Send this payout with PawaPay?",
+      manual: bank ? "Record this bank transfer?" : "Record this transfer by hand?",
+    };
+    const descriptions: Partial<Record<PayoutDecision, string>> = {
+      send_azampay: "The money is sent to their mobile money number now through AzamPay. AzamPay's payout fee is taken from the amount. It leaves the wallet when the payment is confirmed.",
+      send_pawapay: "The money is sent to their mobile money number now through PawaPay. PawaPay's payout fee for that network is taken from the amount. It leaves the wallet when the payment is confirmed.",
+      manual: "Send the money yourself from your own account, outside eFarm, to the details shown, then confirm here. Confirming takes the full amount out of their wallet and tells them it was sent. No fee is taken.",
+    };
+    const confirmLabels: Record<PayoutDecision, string> = {
+      approve: "Approve payout",
+      reject: "Reject payout",
+      send_azampay: `Send with ${gatewayName}`,
+      send_pawapay: `Send with ${gatewayName}`,
+      manual: "Transfer done",
+    };
     setConfirm({
-      title: decision === "approve" ? "Approve this payout?" : decision === "pay" ? "Send this payout?" : "Reject this payout?",
-      description: decision === "pay" ? "The money is sent to their mobile money number now, through the gateway that is taking payments. It leaves the wallet when the payment is confirmed." : undefined,
-      lines: [["Payout", p.code], ["For", `${p.ownerName} (${p.ownerKind})`], ["Amount", formatMoney(p.amount)], ...(decision === "pay" && p.account ? [["Mobile money", p.account] as [string, string]] : [])],
-      confirmLabel: decision === "approve" ? "Approve payout" : decision === "pay" ? "Send payout" : "Reject payout",
+      title: titles[decision],
+      description: descriptions[decision],
+      lines: [["Payout", p.code], ["For", `${p.ownerName} (${p.ownerKind})`], ["Amount", formatMoney(p.amount)], ...(decision === "approve" || decision === "reject" ? [] : destination)],
+      confirmLabel: confirmLabels[decision],
       tone: decision === "reject" ? "danger" : "approve",
       run: (password) => decidePayoutAction(p.id, decision, password),
     });
-
+  };
   const askWalletPayout = (w: WalletRow) =>
     setConfirm({
       title: `Pay out ${w.name}`,
@@ -486,7 +520,7 @@ export default function FinanceView({ data, escrows, nowIso }: Props) {
         <Panel
           flush
           title="Payouts"
-          description="Requests to be paid, and payouts already made. Approving does not move money. Send payout pays the person's mobile money number through the active gateway (see Payment gateways), and the money leaves the wallet when it is confirmed."
+          description="Requests to be paid, and payouts already made. Approving does not move money. After that, send it with AzamPay or PawaPay (up to the platform limit in Settings, and Airtel only with PawaPay), or send it yourself outside eFarm and choose Sent by hand. Bank accounts and big amounts are always sent by hand. The money leaves the wallet when a gateway confirms it, or when you mark it sent."
           action={<FilterTabs<"all" | PayoutRow["status"]> label="Payout status" value={payoutStatus} onChange={setPayoutStatus} options={[{ id: "all", label: "All" }, { id: "pending", label: "Waiting" }, { id: "approved", label: "Approved" }, { id: "processing", label: "Sending" }, { id: "paid", label: "Paid" }, { id: "rejected", label: "Rejected" }]} />}
         >
           <div className={tableClass.wrap}>
@@ -506,17 +540,29 @@ export default function FinanceView({ data, escrows, nowIso }: Props) {
                 {payouts.map((p) => (
                   <tr key={p.id} className={tableClass.row}>
                     <td className={`${tableClass.td} font-semibold text-slate-900`}>{p.code}</td>
-                    <td className={tableClass.td}>{p.ownerName}<span className="ml-2 text-xs capitalize text-slate-500">{p.ownerKind}</span>{p.account && <p className="text-xs text-slate-500">Mobile money {p.account}</p>}</td>
+                    <td className={tableClass.td}>
+                      {p.ownerName}<span className="ml-2 text-xs capitalize text-slate-500">{p.ownerKind}</span>
+                      {p.method === "bank" ? (
+                        <p className="text-xs text-slate-500">
+                          Bank transfer{p.bank ? `: ${p.bank.bankName}, ${p.bank.accountName}, ${p.bank.accountNumber}, SWIFT ${p.bank.swiftCode}${p.bank.branch ? `, ${p.bank.branch}` : ""}, ${p.bank.bankCountry}` : p.account ? `: ${p.account}` : ""}
+                        </p>
+                      ) : (
+                        p.account && <p className="text-xs text-slate-500">Mobile money {p.account}</p>
+                      )}
+                    </td>
                     <td className={`${tableClass.td} whitespace-nowrap`}>{formatDateTime(p.requestedAt)}{p.resolvedAt && <p className="text-xs text-slate-400">Closed {formatDateTime(p.resolvedAt)}</p>}</td>
                     <td className={`${tableClass.td} text-right font-semibold tabular-nums`}>{formatMoney(p.amount)}{p.fee > 0 && <p className="text-xs font-normal text-slate-500">Sends {formatMoney(p.amount - p.fee)} after a {formatMoney(p.fee)} fee</p>}</td>
                     <td className={tableClass.td}>
                       <Badge tone={payoutTone[p.status]}>{payoutLabel[p.status]}</Badge>
                       {p.status === "approved" && p.failure && <p className="mt-1 max-w-48 text-xs text-rose-600">Last try failed: {p.failure}</p>}
+                      {p.status === "approved" && p.method === "mobile_money" && p.overLimit && <p className="mt-1 max-w-48 text-xs text-amber-700">Too big for the platform: send it by hand.</p>}
                     </td>
                     <td className={tableClass.td}>
                       <div className="flex justify-end gap-2">
                         {p.status === "pending" && <RowAction tone="approve" icon={Check} label="Approve" onClick={() => askPayout(p, "approve")} />}
-                        {p.status === "approved" && <RowAction tone="approve" icon={Banknote} label="Send payout" onClick={() => askPayout(p, "pay")} />}
+                        {p.status === "approved" && p.method === "mobile_money" && !p.overLimit && <RowAction tone="approve" icon={Banknote} label="Send with AzamPay" onClick={() => askPayout(p, "send_azampay")} />}
+                        {p.status === "approved" && p.method === "mobile_money" && !p.overLimit && <RowAction tone="approve" icon={Banknote} label="Send with PawaPay" onClick={() => askPayout(p, "send_pawapay")} />}
+                        {p.status === "approved" && <RowAction tone="approve" icon={Check} label={p.method === "bank" ? "Transferred by hand" : "Sent by hand"} onClick={() => askPayout(p, "manual")} />}
                         {p.status === "processing" && <RowAction icon={RefreshCw} label={revealing ? "…" : "Check status"} onClick={() => checkPayout(p.id)} />}
                         {(p.status === "pending" || p.status === "approved") && <RowAction tone="danger" icon={X} label="Reject" onClick={() => askPayout(p, "reject")} />}
                       </div>

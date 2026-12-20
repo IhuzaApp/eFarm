@@ -98,8 +98,8 @@ export default function PayDialog({ purpose, reference, amount, title, defaultPh
           </dl>
           <p className="rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-900">
             {purpose === "vet_booking"
-              ? `If you cancel this booking after paying, eFarm keeps ${cancelPct}% of the deposit (${formatMoney(Math.round((quote.deposit * cancelPct) / 100))}) and returns the rest. You cannot cancel when the visit is ${settings.bookingCancelLockHours} hours away or less (${settings.bookingSameDayLockHours} hours if you booked for the same day).`
-              : `If you cancel this order after paying, eFarm keeps ${cancelPct}% of the deposit (${formatMoney(Math.round((quote.deposit * cancelPct) / 100))}) and returns the rest. For a pre-order the fee is ${settings.preorderCancelPct}%, and it cannot be cancelled once the animals are close to ready.`}
+              ? `If you cancel this booking after paying, eFarm keeps ${cancelPct}% of ${depositPercent === 100 ? "your payment" : "the deposit"} (${formatMoney(Math.round((quote.deposit * cancelPct) / 100))}) and returns the rest. You cannot cancel when the visit is ${settings.bookingCancelLockHours} hours away or less (${settings.bookingSameDayLockHours} hours if you booked for the same day).`
+              : `If you cancel this order after paying, eFarm keeps ${cancelPct}% of ${depositPercent === 100 ? "the price" : "the deposit"} (${formatMoney(Math.round((quote.deposit * cancelPct) / 100))}) and returns the rest. For a pre-order the fee is ${settings.preorderCancelPct}%, and it cannot be cancelled once the animals are close to ready.`}
           </p>
 
           <fieldset className="space-y-2">

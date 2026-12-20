@@ -102,10 +102,7 @@ export const payTitle: Record<PayPurpose, string> = { order: "Order payment", ve
 
 export const payoutRequestSchema = z.object({
   amount: z.number({ message: "Enter an amount" }).int("Whole francs only").min(1, "Enter an amount").max(50_000_000, "That is more than one payout can be"),
-  phone: z.string().trim().max(20),
-}).superRefine((v, ctx) => {
-  if (!mobileOf(v.phone)) ctx.addIssue({ code: "custom", path: ["phone"], message: MOBILE_ERROR });
 });
 export type PayoutRequestInput = z.infer<typeof payoutRequestSchema>;
 
-export type PayoutRequestResult = { ok: true } | { ok: false; error: string; field?: "amount" | "phone" };
+export type PayoutRequestResult = { ok: true } | { ok: false; error: string; field?: "amount" | "details" };

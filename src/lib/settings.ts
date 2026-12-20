@@ -24,6 +24,10 @@ export interface PlatformSettings {
 
   /* Payouts: what the gateway charges to send money out, passed on to the seller or vet */
   payoutMin: number;
+  /** A mobile money payout below this amount is sent by eFarm straight away. At or above it, an admin reviews it first. */
+  payoutAutoBelow: number;
+  /** The most eFarm sends through a gateway in one payout. Bigger ones are sent by hand, outside eFarm. */
+  payoutPlatformMax: number;
   azampayPayoutFlat: number;
   azampayPayoutPct: number;
   pawapayMtnPayoutFlat: number;
@@ -67,7 +71,9 @@ export const defaultSettings: PlatformSettings = {
   bookingCancelPct: 5,
   depositOptions: [50, 100],
   payoutMin: 1000,
-  azampayPayoutFlat: 100,
+  payoutAutoBelow: 100_000,
+  payoutPlatformMax: 2_000_000,
+  azampayPayoutFlat: 200,
   azampayPayoutPct: 0,
   pawapayMtnPayoutFlat: 60,
   pawapayMtnPayoutPct: 1,
@@ -88,6 +94,7 @@ export const defaultSettings: PlatformSettings = {
 
 const pct = (max: number) => z.number({ message: "Enter a number" }).min(0, `0 to ${max}`).max(max, `0 to ${max}`);
 const money = z.number({ message: "Enter a number" }).int("Whole francs only").min(0, "0 or more").max(1_000_000, "Too large");
+const bigMoney = z.number({ message: "Enter a number" }).int("Whole francs only").min(0, "0 or more").max(1_000_000_000, "Too large");
 const hours = z.number({ message: "Enter a number" }).int("Whole hours only").min(0, "0 or more").max(720, "At most 720");
 const days = z.number({ message: "Enter a number" }).int("Whole days only").min(0, "0 or more").max(365, "At most 365");
 
@@ -105,6 +112,8 @@ export const settingsSchema = z.object({
     .max(4, "At most four options")
     .refine((a) => a.includes(100), "Paying in full (100) must be one of the options"),
   payoutMin: z.number({ message: "Enter a number" }).int("Whole francs only").min(100, "At least 100").max(10_000_000),
+  payoutAutoBelow: bigMoney,
+  payoutPlatformMax: bigMoney,
   azampayPayoutFlat: money,
   azampayPayoutPct: pct(10),
   pawapayMtnPayoutFlat: money,

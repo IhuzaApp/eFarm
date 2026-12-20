@@ -122,7 +122,7 @@ export default function CheckoutPanel({ listing }: { listing: FarmListing }) {
           <div className="flex justify-between"><dt className="text-neutral-500">Quantity</dt><dd className="font-semibold">{values.quantity.toLocaleString("en-US")}</dd></div>
           <div className="flex justify-between"><dt className="text-neutral-500">Delivery</dt><dd className="font-semibold">{deliveryLabels[values.delivery].title}</dd></div>
           <div className="flex justify-between"><dt className="text-neutral-500">Wanted by</dt><dd className="font-semibold">{values.when === "date" ? formatDate(values.preferredDate) : isUpcoming ? "When available" : "As soon as possible"}</dd></div>
-          <div className="flex justify-between border-t border-neutral-100 pt-2"><dt className="font-semibold">Total to pay</dt><dd className="font-extrabold text-primary-700">{formatMoney(total)}</dd></div>
+          <div className="flex justify-between border-t border-neutral-100 pt-2"><dt className="font-semibold">Order total</dt><dd className="font-extrabold text-primary-700">{formatMoney(total)}</dd></div>
         </dl>
         <Link href="/dashboard/orders" className="mt-4 block w-full rounded-full bg-primary-600 py-3 text-center font-semibold text-white hover:bg-primary-700 transition-colors">Go to my orders</Link>
       </div>
@@ -220,7 +220,7 @@ export default function CheckoutPanel({ listing }: { listing: FarmListing }) {
       <dl className="space-y-2 text-sm border-t border-neutral-100 pt-4">
         <div className="flex justify-between"><dt className="text-neutral-500">{safeQuantity.toLocaleString("en-US")} × {formatMoney(unitPrice)}</dt><dd className="font-semibold">{formatMoney(subtotal)}</dd></div>
         <div className="flex justify-between"><dt className="text-neutral-500">Delivery</dt><dd className="font-semibold">{fee > 0 ? formatMoney(fee) : "Free"}</dd></div>
-        <div className="flex justify-between text-base pt-2 border-t border-neutral-100"><dt className="font-semibold">Total to pay</dt><dd className="font-extrabold text-primary-700">{formatMoney(total)}</dd></div>
+        <div className="flex justify-between text-base pt-2 border-t border-neutral-100"><dt className="font-semibold">Order total</dt><dd className="font-extrabold text-primary-700">{formatMoney(total)}</dd></div>
       </dl>
 
       {isUpcoming && (

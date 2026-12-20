@@ -7,7 +7,8 @@ const nav: NavItem[] = [
   { href: "/vet/wallet", label: "Wallet", icon: "wallet", more: true },
   { href: "/vet/find", label: "Find an animal", short: "Find", icon: "search", also: ["/vet/animals"] },
   { href: "/vet/patients", label: "My patients", short: "Patients", icon: "pets" },
-  { href: "/vet/services", label: "Services", icon: "settings", more: true },
+  { href: "/vet/services", label: "Services", icon: "listings", more: true },
+  { href: "/vet/settings", label: "Settings", icon: "settings", more: true },
 ];
 
 const context = animalSections("/vet/animals", { href: "/vet/find", label: "Find" });

@@ -140,7 +140,10 @@ export default function GatewaysView({ monitor, origin }: { monitor: GatewayMoni
   const addresses = useMemo(
     () => [
       { label: "AzamPay webhook", url: `${origin}/api/webhooks/azampay`, where: "AzamPay Developers page, Callback URL" },
-      { label: "PawaPay callbacks", url: `${origin}/api/webhooks/pawapay`, where: "PawaPay Dashboard, System configuration, Callback URLs (deposits, payouts and refunds)" },
+      { label: "PawaPay deposits callback", url: `${origin}/api/pawapay/deposits`, where: "PawaPay Dashboard, System configuration, Callbacks, Deposits" },
+      { label: "PawaPay payouts callback", url: `${origin}/api/pawapay/payouts`, where: "PawaPay Dashboard, System configuration, Callbacks, Payouts" },
+      { label: "PawaPay refunds callback", url: `${origin}/api/pawapay/refunds`, where: "PawaPay Dashboard, System configuration, Callbacks, Refunds" },
+      { label: "PawaPay checkouts callback", url: `${origin}/api/pawapay/checkouts`, where: "PawaPay Dashboard, System configuration, Callbacks, Checkouts" },
       { label: "Health check for a scheduler", url: `${origin}/api/cron/gateway-health`, where: "Call it every 2 to 5 minutes with the header Authorization: Bearer <CRON_SECRET>" },
     ],
     [origin],

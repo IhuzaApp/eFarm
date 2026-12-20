@@ -76,7 +76,7 @@ export default function PetRequestButton({ listingId, name, price, isAdoption, o
             <dl className="space-y-1.5 border-t border-neutral-100 pt-3 text-sm">
               <div className="flex justify-between"><dt className="text-neutral-500">{isAdoption ? "Adoption fee" : "Price"}</dt><dd className="font-semibold">{formatMoney(price)}</dd></div>
               <div className="flex justify-between"><dt className="text-neutral-500">Delivery</dt><dd className="font-semibold">{fee > 0 ? formatMoney(fee) : "Free"}</dd></div>
-              <div className="flex justify-between text-base"><dt className="font-semibold">Total to pay</dt><dd className="font-extrabold text-primary-700">{formatMoney(price + fee)}</dd></div>
+              <div className="flex justify-between text-base"><dt className="font-semibold">Total</dt><dd className="font-extrabold text-primary-700">{formatMoney(price + fee)}</dd></div>
             </dl>
 
             {error && (

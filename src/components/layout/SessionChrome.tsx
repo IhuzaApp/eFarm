@@ -1,5 +1,6 @@
 import Navbar from "@/components/layout/Navbar";
 import PublicTabBar from "@/components/layout/PublicTabBar";
+import StoreHydrator from "@/components/layout/StoreHydrator";
 import { getSession } from "@/server/session";
 
 /**
@@ -8,7 +9,12 @@ import { getSession } from "@/server/session";
  */
 export async function NavbarWithSession() {
   const session = await getSession();
-  return <Navbar role={session?.role ?? null} />;
+  return (
+    <>
+      <StoreHydrator signedIn={!!session} />
+      <Navbar role={session?.role ?? null} />
+    </>
+  );
 }
 
 export async function PublicTabBarWithSession() {

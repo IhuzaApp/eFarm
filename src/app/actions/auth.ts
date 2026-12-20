@@ -2,9 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { forgotSchema, homeFor, landingFor, loginSchema, registerSchema, resetSchema, type FormState } from "@/lib/accounts";
-import { authenticate, discardNewAccount, registerAccount, requestPasswordReset, resetPassword, saveIdentityCheck } from "@/server/dal/accounts";
+import { forgotSchema, homeFor, landingFor, loginSchema, registerSchema, resetSchema, verifyEmailSchema, type FormState } from "@/lib/accounts";
+import { authenticate, confirmEmailCode, discardNewAccount, registerAccount, requestPasswordReset, resetPassword, saveIdentityCheck, sendEmailCode } from "@/server/dal/accounts";
 import { checkIdentityFiles, saveIdentityFiles, type IdentityKind, type IdentityUpload } from "@/server/dal/media";
+import { notifyWelcome } from "@/server/notify";
 import { createSession, destroySession } from "@/server/session";
 
 const fieldErrorsOf = (issues: { path: PropertyKey[]; message: string }[]): Record<string, string> => {
@@ -21,10 +22,11 @@ const valuesOf = (formData: FormData): Record<string, string> =>
   Object.fromEntries([...formData.entries()].filter(([key, value]) => typeof value === "string" && !/password|confirm|^\$ACTION/.test(key))) as Record<string, string>;
 
 const signInMessages = {
-  invalid: "Incorrect email or password.",
-  locked: "Too many wrong attempts. Try again in 15 minutes.",
+  invalid: "Incorrect email or password. After 5 wrong attempts, sign-in pauses for 15 minutes.",
+  locked: "Incorrect email or password. After 5 wrong attempts, sign-in pauses for 15 minutes.",
   pending: "Your account is waiting for approval. We are checking your ID, selfie and veterinary certificate, and you can sign in once you are approved.",
   blocked: "This account can't sign in. Contact support if you think this is a mistake.",
+  unverified: "Confirm your email first. We sent you a code.",
 } as const;
 
 export async function signIn(_previous: FormState, formData: FormData): Promise<FormState> {
@@ -32,6 +34,11 @@ export async function signIn(_previous: FormState, formData: FormData): Promise<
   if (!parsed.success) return { fieldErrors: fieldErrorsOf(parsed.error.issues), values: valuesOf(formData) };
 
   const result = await authenticate(parsed.data.email, parsed.data.password);
+  if (!result.ok && result.reason === "unverified") {
+    // The password was right but the email was never confirmed, so a fresh code is sent and the person can finish.
+    await sendEmailCode(parsed.data.email).catch(() => undefined);
+    redirect(`/verify-email?email=${encodeURIComponent(parsed.data.email)}`);
+  }
   if (!result.ok) return { message: signInMessages[result.reason], values: valuesOf(formData) };
 
   await createSession(result.userId, result.role);
@@ -92,11 +99,32 @@ export async function register(_previous: FormState, formData: FormData): Promis
     }
   }
 
-  // A veterinarian waits for an admin to check the licence, ID and selfie, so no session yet.
-  if (result.approvalNeeded) redirect("/register/submitted");
+  // The account is not usable until the email is confirmed, so no session yet: a code is sent and the person enters it next.
+  await sendEmailCode(parsed.data.email).catch((error) => console.error("Confirmation code could not be sent", error));
+  redirect(`/verify-email?email=${encodeURIComponent(parsed.data.email)}`);
+}
 
+/** Checks the code from the email. A good code confirms the address and then finishes what registration started. */
+export async function verifyEmail(_previous: FormState, formData: FormData): Promise<FormState> {
+  const parsed = verifyEmailSchema.safeParse({ email: formData.get("email"), code: formData.get("code") });
+  if (!parsed.success) return { fieldErrors: { code: parsed.error.issues.find((i) => i.path[0] === "code")?.message ?? "Enter the 6-digit code from your email" } };
+
+  const result = await confirmEmailCode(parsed.data.email, parsed.data.code);
+  if (!result.ok) {
+    return { fieldErrors: { code: result.reason === "wrong" ? "That code is not right. Check it and try again." : "That code has expired. Send a new one." } };
+  }
+  if (result.role === "admin") redirect("/login");
+  notifyWelcome(result.userId, result.role);
+  // A veterinarian waits for an admin to check the licence, ID and selfie, so no session yet.
+  if (result.status !== "active") redirect("/register/submitted");
   await createSession(result.userId, result.role);
   redirect(result.role === "seller" ? "/register/submitted?role=seller" : homeFor[result.role]);
+}
+
+export async function resendEmailCode(_previous: FormState, formData: FormData): Promise<FormState> {
+  const parsed = verifyEmailSchema.shape.email.safeParse(formData.get("email"));
+  if (parsed.success) await sendEmailCode(parsed.data).catch(() => undefined);
+  return { ok: true, message: "If that address is waiting to be confirmed, we sent a new code." };
 }
 
 export async function signOut(): Promise<void> {
@@ -111,7 +139,7 @@ export async function forgotPassword(_previous: FormState, formData: FormData): 
 
   // The work runs after the answer is sent, so a known email and an unknown one take the same time.
   const message = "If an account uses that email, we have sent a link to reset the password. It works for 1 hour.";
-  if (process.env.NODE_ENV !== "production") {
+  if (!process.env.RESEND_API_KEY && process.env.NODE_ENV !== "production") {
     // Development only, while no email service is connected: hand the link back so the next step can be tried.
     // In production this branch does not exist, because a link shown on screen would let anyone reset any account.
     const devLink = await requestPasswordReset(parsed.data.email).catch(() => undefined);

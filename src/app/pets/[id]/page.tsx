@@ -60,7 +60,7 @@ async function PetDetails({ params }: { params: Promise<{ id: string }> }) {
           </div>
 
           <dl className="grid grid-cols-3 gap-3 mt-6 text-sm">
-            {[["Age", pet.age], ["Gender", pet.gender], ["Health", pet.healthStatus]].map(([k, v]) => (
+            {[["Age", pet.age || "Not stated"], ["Gender", pet.gender], ["Health", pet.healthStatus]].map(([k, v]) => (
               <div key={k} className="bg-primary-50 rounded-2xl p-3">
                 <dt className="text-neutral-500">{k}</dt>
                 <dd className="font-semibold">{v}</dd>

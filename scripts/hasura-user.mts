@@ -53,7 +53,7 @@ const existing = await gql<{ users: { id: string; role: string }[] }>(`query($e:
 
 if (existing.users[0]) {
   await gql(
-    `mutation($e: String!, $h: String!) { update_users(where: { email: { _eq: $e } }, _set: { password_hash: $h, status: "active", failed_logins: 0, locked_until: null }) { affected_rows } }`,
+    `mutation($e: String!, $h: String!) { update_users(where: { email: { _eq: $e } }, _set: { password_hash: $h, status: "active", failed_logins: 0, locked_until: null, email_verified_at: "now" }) { affected_rows } }`,
     { e: email, h: passwordHash },
   );
   console.log(`Password set for ${email} (${existing.users[0].role}). The account is active.`);
@@ -64,7 +64,7 @@ if (existing.users[0]) {
   if (!["admin", "buyer", "seller", "veterinarian"].includes(role === "vet" ? "veterinarian" : role)) throw new Error("--role must be admin, buyer, seller or vet.");
   await gql(
     `mutation($o: users_insert_input!) { insert_users_one(object: $o) { id } }`,
-    { o: { email, full_name: name, role: role === "vet" ? "veterinarian" : role, status: "active", password_hash: passwordHash } },
+    { o: { email, full_name: name, role: role === "vet" ? "veterinarian" : role, status: "active", password_hash: passwordHash, email_verified_at: new Date().toISOString() } },
   );
   console.log(`Created ${role} account for ${email}.`);
 }

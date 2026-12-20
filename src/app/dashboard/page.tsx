@@ -30,7 +30,7 @@ export default async function DashboardPage() {
       <section className="relative overflow-hidden rounded-[2rem] bg-primary-600 text-white p-6 sm:p-8">
         <span aria-hidden className="absolute -right-4 -bottom-8 text-[9rem] leading-none opacity-20 select-none">🐾</span>
         <p className="text-primary-100 text-sm font-medium">Owner dashboard</p>
-        <h1 className="mt-1 text-3xl sm:text-4xl font-extrabold tracking-tight">Welcome back, {session.name.split(" ")[0]} 👋</h1>
+        <h1 className="mt-1 text-3xl sm:text-4xl font-extrabold tracking-tight">Hello, {session.name.split(" ")[0]} 👋</h1>
         {next ? (
           <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm">
             <CalendarDays className="w-4 h-4" />

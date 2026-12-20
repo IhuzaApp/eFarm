@@ -65,10 +65,26 @@ To use Auth.js or an SSO provider instead, replace `authenticate` and `createSes
 - The link holds a random token. Only its keyed hash is stored (`password_reset_tokens`), it works once, expires after 1 hour,
   and asking again closes earlier links. At most 3 links per account per hour.
 - `/reset-password` sets a new password under the same rules as sign-up, closes every open link and clears any lock on the account.
-- **No email is sent yet.** `src/server/mailer.ts` has no provider connected. In development the link is printed to the server console,
-  and the forgot-password page shows a "Reset my password" button so the next step can be used without email.
-  That button does not exist in production, where nothing is sent until a provider is added. Set `APP_URL` to the public address so links point at the right site.
+- Emails go out through Resend (`src/server/mailer.ts`, plain REST call, no extra package). Set `RESEND_API_KEY`, `APP_URL` (the public address, used in links) and optionally
+  `EMAIL_FROM` (default `eFarm <no-reply@efarm.rw>`, which must be on the domain verified in Resend) and `EMAIL_REPLY_TO`. Without a key nothing is sent: in development the message is
+  printed to the server console and the forgot-password page shows a "Reset my password" button; in production it only logs a warning.
 - Signing in on another device stays valid until its session expires (8 hours). Changing the password does not end those sessions yet.
+
+## Email confirmation, notifications and payout details
+
+- **Confirming an email.** Registering creates the account without signing it in and emails a 6-digit code (`email_verifications`: keyed hash only, 15 minutes, 5 wrong tries close it, 5 codes per hour).
+  `/verify-email` takes the code. A buyer or seller is then signed in; a vet goes on to wait for approval. Signing in with an unconfirmed email sends a new code. Accounts that existed before were marked confirmed by migration 022; `hasura:user` accounts are confirmed too.
+- **Notifications** (`src/server/notify.ts`, sent after the response so a slow mail service never slows a page): confirmation code, welcome, password reset, seller or vet approved or not,
+  order requested / reserved / declined / expired / cancelled, payment received (buyer and seller or vet), vet booking confirmed / declined / cancelled, animal approved or not for sale,
+  payout requested / paid / not approved, and a warning when payout details change. No email contains the code a buyer or customer gives the seller or vet after receiving an animal or a visit.
+- **Payout details** (`payout_accounts`, one per seller or vet; Settings → Payouts for sellers, `/vet/settings` for vets): mobile money (MTN or Airtel number) or a bank account (bank, country, account number or IBAN, SWIFT/BIC, branch).
+  Saving asks for the account password and is written to the audit log. A payout request copies the details it was made with (`payouts.method`, `payouts.bank_details`), so changing them later cannot redirect money already asked for.
+  A bank payout is paid by hand: the admin approves it, makes the transfer with the details shown in Finance → Payouts (or on the person's page), then chooses **Transferred by hand**, which takes the money out of the wallet.
+- **Who sends a payout (Admin → Settings → Payouts):**
+  - A mobile money payout **below RWF 100,000** (`payoutAutoBelow`) is approved and sent by eFarm as soon as it is asked for, through the gateway taking mobile money, and the audit log says "System (automatic payout)". It only does this if the payout details were not changed in the last 24 hours and a gateway is ready; otherwise, or if sending fails, it waits for an admin like a bigger one.
+  - From RWF 100,000 up, an admin approves it, then picks **Send with AzamPay**, **Send with PawaPay** (Airtel only with PawaPay), or **Sent by hand**.
+  - eFarm never sends more than **RWF 2,000,000** (`payoutPlatformMax`) through a gateway in one payout. Above that, and for every bank or card payout, the admin makes the transfer outside eFarm and chooses Sent by hand. That takes the full amount out of the wallet with no fee.
+- **Phone number** is required when registering as a buyer, seller or vet.
 
 ## Health records on an animal's file
 
@@ -171,7 +187,7 @@ PawaPay (`src/server/pawapay.ts`, v2 API) is the second gateway. Admins watch bo
   can make (password required, written to the audit log). If a gateway clearly refuses a payment or payout because it is unavailable, eFarm tries the other once.
 - **Environment:** `PAWAPAY_API_TOKEN` (required, from the PawaPay Dashboard under System configuration, API tokens) and `PAWAPAY_API_BASE_URL` (optional: `https://api.sandbox.pawapay.io` by default,
   `https://api.pawapay.io` when live). Without a token PawaPay is simply off and Airtel is unavailable.
-- **Callbacks:** in the PawaPay Dashboard set the deposit, payout and refund callback URL to `https://<your site>/api/webhooks/pawapay`. Like AzamPay's, the message is never trusted: it only
+- **Callbacks:** in the PawaPay Dashboard (System configuration, Callbacks) set `https://<your site>/api/pawapay/deposits`, `/payouts`, `/refunds` and `/checkouts`. The older single address `/api/webhooks/pawapay` still works. Like AzamPay's, the message is never trusted: it only
   tells the server which payment to re-read from PawaPay. Polling covers the same ground when the site has no public address.
 - **Ids:** PawaPay needs UUIDs. The attempt id is the `depositId`; a refund's or payout's UUID is kept in `refund_reference` / `merchant_reference`.
 - **Payouts and refunds** to MTN or Airtel numbers (072, 073, 078, 079) are sent through the gateway chosen above; the payout row records which one (`payouts.gateway`).
@@ -188,7 +204,7 @@ Every number below is set at **Admin → Settings** (`/admin/settings`), saved i
 - **Cancelling an order (buyer):** from `/dashboard/orders` while it is requested, reserved or paid. Nothing paid costs nothing. A paid order loses 5% of the deposit (`orderCancelPct`) and the rest is refunded through the gateway that took it; reserved stock goes back on sale. The buyer is told the fee before confirming (`cancel_order`, `src/server/dal/cancellations.ts`).
 - **Pre-orders** (listings of type "upcoming"): the fine is `preorderCancelPct`. A pre-order made 30 days or more before the animals are ready (`preorderLongLeadDays`) cannot be cancelled once 30 days or fewer are left (`preorderLongLockDays`). A shorter one cannot be cancelled once 3 days or fewer are left (`preorderShortLockDays`).
 - **Vet bookings:** a visit must start at least 4 hours from now (`bookingMinLeadHours`). A customer cannot cancel when the visit is 24 hours away or less (`bookingCancelLockHours`), or 2 hours or less when the booking was made for the same day (`bookingSameDayLockHours`). Cancelling outside those limits keeps `bookingCancelPct` (5%) of the deposit. This now also works after the vet has confirmed.
-- **Payout fee:** what the gateway charges to send one payout, passed on to the seller or vet, by gateway and network (defaults: AzamPay RWF 100; PawaPay Rwanda MTN RWF 60 + 1% and Airtel 1%, from pawapay.io/fees). It is shown in the withdraw dialog as the person types the amount, stored on the payout (`payouts.fee`), and re-priced when an admin sends it if the gateway changed. The wallet is debited the full amount and the person receives the amount minus the fee. The smallest payout is also a setting.
+- **Payout fee:** what the gateway charges to send one payout, passed on to the seller or vet, by gateway and network (defaults: AzamPay RWF 200 flat for any payout; PawaPay Rwanda MTN RWF 60 + 1% and Airtel 1%, from pawapay.io/fees). It is shown in the withdraw dialog as the person types the amount, stored on the payout (`payouts.fee`), and re-priced when an admin sends it if the gateway changed. The wallet is debited the full amount and the person receives the amount minus the fee. The smallest payout is also a setting.
 - **Tracking:** each payment stores the gateway's collection cost (`gateway_fee`), worked out from the collection rates in Settings (PawaPay Rwanda MTN 3.1% and Airtel 2.5% from their price list; the AzamPay figures are estimates until set from your AzamPay contract). **Admin → Finance → Overview → What eFarm earned** shows the seller and vet fees, the gateway cost taken out of them, the buyer service fees and cancellation fees, and what eFarm earned. Payout fees are passed through to the gateways, so they are shown but not counted as earnings.
 
 ## Vet bookings
