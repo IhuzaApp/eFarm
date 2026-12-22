@@ -108,6 +108,7 @@ const toPet = (l: ListingRow): Pet => {
     rating: Number(l.rating ?? l.seller.rating ?? 0),
     reviews: l.review_count,
     isAdoption: l.purpose === "adoption",
+    sold: l.status === "sold",
     isFeatured: l.is_featured,
     description: l.description ?? "",
     seller: { id: l.seller.id, name: l.seller.name, verified: l.seller.verification_status === "verified", rating: Number(l.seller.rating ?? 0), location: l.seller.city ?? "" },

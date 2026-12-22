@@ -12,7 +12,7 @@ export default function PetCard({ pet }: { pet: Pet }) {
   const toggle = useFavorites((s) => s.toggle);
 
   return (
-    <article className="group relative bg-white rounded-3xl p-2.5 sm:p-3 shadow-soft hover:shadow-lift sm:hover:-translate-y-0.5 transition-all duration-300 flex flex-row gap-3 sm:gap-0 sm:flex-col">
+    <article className={cn("group relative bg-white rounded-3xl p-2.5 sm:p-3 shadow-soft hover:shadow-lift sm:hover:-translate-y-0.5 transition-all duration-300 flex flex-row gap-3 sm:gap-0 sm:flex-col", pet.sold && "opacity-80")}>
       <Link href={`/pets/${pet.id}`} className="block w-28 shrink-0 sm:w-auto" aria-label={`View ${pet.name}`}>
         <div className="relative aspect-square sm:aspect-[4/3] rounded-2xl overflow-hidden bg-gradient-to-br from-primary-100 to-accent-100">
           <PetImage
@@ -23,8 +23,8 @@ export default function PetCard({ pet }: { pet: Pet }) {
             className="group-hover:scale-105 transition-transform duration-500"
           />
           <div className="absolute top-2 left-2 sm:top-3 sm:left-3 flex gap-1.5">
-            <span className={cn("rounded-full px-2 sm:px-3 py-0.5 sm:py-1 text-[10px] sm:text-xs font-semibold", pet.isAdoption ? "bg-accent-500 text-white" : "bg-white/95 text-primary-700")}>
-              {pet.isAdoption ? "Adoption" : "For sale"}
+            <span className={cn("rounded-full px-2 sm:px-3 py-0.5 sm:py-1 text-[10px] sm:text-xs font-semibold", pet.sold ? "bg-neutral-800 text-white" : pet.isAdoption ? "bg-accent-500 text-white" : "bg-white/95 text-primary-700")}>
+              {pet.sold ? (pet.isAdoption ? "Adopted" : "Sold") : pet.isAdoption ? "Adoption" : "For sale"}
             </span>
             {pet.isFeatured && (
               <span className="hidden sm:inline rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-neutral-800">★ Featured</span>
@@ -65,7 +65,7 @@ export default function PetCard({ pet }: { pet: Pet }) {
 
         <div className="mt-auto pt-2 sm:pt-4 flex items-center justify-between">
           <span className="text-lg sm:text-xl font-bold text-neutral-900">
-            {pet.isAdoption ? "Adopt" : formatMoney(pet.price ?? 0)}
+            {pet.sold ? <span className="text-neutral-500">{pet.isAdoption ? "Adopted" : "Sold"}</span> : pet.isAdoption ? "Adopt" : formatMoney(pet.price ?? 0)}
           </span>
           <Link
             href={`/pets/${pet.id}`}

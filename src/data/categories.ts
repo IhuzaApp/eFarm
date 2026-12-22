@@ -14,7 +14,6 @@ export interface AnimalCategory {
 const petCategories: AnimalCategory[] = [
   { id: "dogs", name: "Dogs", emoji: "🐕", breeds: ["Golden Retriever", "Labrador Retriever", "German Shepherd", "Boxer", "Beagle"] },
   { id: "cats", name: "Cats", emoji: "🐈", breeds: ["Siamese Cat", "Persian Cat", "Maine Coon"] },
-  { id: "birds", name: "Birds", emoji: "🐦", breeds: ["Parrot", "Canary", "Budgerigar"] },
   { id: "small-pets", name: "Small pets", emoji: "🐹", breeds: ["Hamster", "Guinea pig", "Rabbit"] },
   { id: "exotic", name: "Exotic", emoji: "🦎", breeds: ["Bearded dragon", "Corn snake"] },
 ];

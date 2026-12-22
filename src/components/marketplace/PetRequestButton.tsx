@@ -14,11 +14,12 @@ interface Props {
   name: string;
   price: number;
   isAdoption: boolean;
+  sold?: boolean;
   options: ListingDeliveryOption[];
 }
 
 /** Asks for one pet. Nothing is charged: the seller reserves it first, and then the buyer pays from My orders. */
-export default function PetRequestButton({ listingId, name, price, isAdoption, options }: Props) {
+export default function PetRequestButton({ listingId, name, price, isAdoption, sold, options }: Props) {
   const [open, setOpen] = useState(false);
   const [delivery, setDelivery] = useState<ListingDeliveryOption["method"]>(options[0]?.method ?? "pickup");
   const [district, setDistrict] = useState("");
@@ -41,8 +42,8 @@ export default function PetRequestButton({ listingId, name, price, isAdoption, o
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} disabled={options.length === 0} className="w-full rounded-full bg-primary-600 py-3.5 text-white font-semibold hover:bg-primary-700 transition-colors disabled:opacity-60">
-        {options.length === 0 ? "Not available right now" : label}
+      <button type="button" onClick={() => setOpen(true)}       disabled={options.length === 0 || sold} className="w-full rounded-full bg-primary-600 py-3.5 text-white font-semibold hover:bg-primary-700 transition-colors disabled:opacity-60">
+              {sold ? (isAdoption ? "Already adopted" : "Already sold") : options.length === 0 ? "Not available right now" : label}
       </button>
       <AdminModal open={open} onClose={() => !pending && setOpen(false)} title={label} description={name} size="sm">
         {placed ? (

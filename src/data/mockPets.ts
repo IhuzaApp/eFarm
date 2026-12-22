@@ -18,6 +18,8 @@ export interface Pet {
   rating: number;
   reviews: number;
   isAdoption: boolean;
+  /** Sold, or adopted. It is still shown, but cannot be requested. */
+  sold?: boolean;
   isFeatured: boolean;
   description: string;
   seller: {
@@ -35,7 +37,6 @@ export interface Pet {
 export const categories = [
   { id: "dogs", name: "Dogs", emoji: "🐕", count: 342 },
   { id: "cats", name: "Cats", emoji: "🐈", count: 156 },
-  { id: "birds", name: "Birds", emoji: "🐦", count: 89 },
   { id: "small-pets", name: "Small Pets", emoji: "🐹", count: 234 },
   { id: "exotic", name: "Exotic", emoji: "🦎", count: 45 },
   { id: "other", name: "Other", emoji: "🐾", count: 67 },

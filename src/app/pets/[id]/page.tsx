@@ -47,7 +47,7 @@ async function PetDetails({ params }: { params: Promise<{ id: string }> }) {
           <div className="flex items-start justify-between gap-4">
             <div>
               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${pet.isAdoption ? "bg-accent-100 text-accent-700" : "bg-primary-50 text-primary-700"}`}>
-                {pet.isAdoption ? "Adoption" : "For sale"}
+                {pet.sold ? (pet.isAdoption ? "Adopted" : "Sold") : pet.isAdoption ? "Adoption" : "For sale"}
               </span>
               <h1 className="mt-3 text-3xl font-extrabold tracking-tight">{pet.name}</h1>
               <p className="text-neutral-600">{pet.breed}</p>
@@ -74,7 +74,7 @@ async function PetDetails({ params }: { params: Promise<{ id: string }> }) {
           </p>
 
           <div className="mt-6 grid gap-3">
-            <PetRequestButton listingId={pet.id} name={pet.name} price={pet.price ?? 0} isAdoption={pet.isAdoption} options={deliveryOptions} />
+            <PetRequestButton listingId={pet.id} name={pet.name} price={pet.price ?? 0} isAdoption={pet.isAdoption} sold={pet.sold} options={deliveryOptions} />
             <div className="grid grid-cols-2 gap-3">
               <button className="rounded-full border border-neutral-200 py-3 font-semibold hover:bg-neutral-50 transition-colors inline-flex items-center justify-center gap-2">
                 <MessageSquare className="w-5 h-5" /> Contact seller

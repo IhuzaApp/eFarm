@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "hasura:apply": "node --env-file=.env scripts/hasura-apply.mjs",
-    "hasura:user": "tsx --env-file=.env scripts/hasura-user.mts"
+    "hasura:user": "tsx --env-file=.env scripts/hasura-user.mts",
+    "seed:demo": "tsx --env-file=.env scripts/seed-demo.mts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.16",
